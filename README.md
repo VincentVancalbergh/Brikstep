@@ -33,6 +33,11 @@ All LLM processing in Brikstep runs on local models. No project data is sent to 
 The Game Design section of the app captures the core definition of the game.
 
 - **Name:** the working title of the game.
+- **Pitch and core loop:** a one or two sentence description of the game, and the moment-to-moment loop the player repeats. The rest of the section should support this.
+- **Design pillars:** three to five principles that settle design disputes, such as "exploration over combat" or "readable difficulty".
+- **Genre, audience and tone:** the genre, target audience and tone. These shape many later decisions and feed the Steam page.
+- **Perspective and camera:** top-down, side-on, first-person, isometric and so on. This drives animation, level layout and model needs.
+- **Controls and input:** the input devices supported and the main action mapping.
 - **Engine:** the game engine the project targets.
 - **Multiplayer model:** one of the following:
   - Singleplayer
@@ -52,6 +57,28 @@ The Game Design section of the app captures the core definition of the game.
 - **Entity hierarchy:**
   - Entities are organized as a tree, so child entities inherit from their parents.
   - A drag-and-drop interface re-parents entities within the tree.
+- **Global systems:** the game-wide rules that entities plug into, such as the faction system, combat model, crafting, and damage and stat formulas. These give entity stats a shared meaning.
+- **Progression and economy:** XP, unlocks, currencies, and how items and rewards flow through the game.
+- **Win, lose and save rules:** the end conditions, failure states, and whether saves are manual, automatic or checkpoint-based.
+- **Story and world setting:** the premise, setting and narrative structure, such as linear, branching or emergent.
+- **Scope and milestones:** the target length, the number of levels, and the milestones for a vertical slice and release.
+
+### Presets
+
+To overcome blank-canvas anxiety, the user can start from a preset. A preset pre-fills the fields above with typical choices for a genre, and every value stays editable. Presets are starting points, not templates the user must follow.
+
+- **Blank:** no pre-filled values.
+- **Platformer:** side-on perspective, single player, level-based with music per level, and common mechanics such as HP and lives.
+- **Action RPG:** third-person or isometric perspective, single player, with global systems for stats, loot and progression.
+- **Roguelike:** procedurally generated levels, single player, with permadeath as a win/lose rule.
+- **Survival crafting:** open world with a single level, with crafting and needs (hunger, warmth) as global systems.
+- **Puzzle:** single player, a level-based structure, and minimal entities.
+- **Narrative adventure:** story-led, with branching structure and a focus on entities as characters.
+- **Top-down shooter:** top-down perspective, with session-based multiplayer as an optional choice.
+- **Strategy:** top-down or isometric perspective, with unit entities and a progression and economy system.
+- **Idle or clicker:** single player, with a progression and economy system as the core loop.
+- **Multiplayer arena:** session-based multiplayer, with entities for characters and a win condition per match.
+- **MMO:** MMO with a server, with a persistent world, global systems and a progression and economy system.
 
 ## Description-to-3D-model pipeline
 
