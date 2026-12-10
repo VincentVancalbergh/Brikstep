@@ -27,6 +27,26 @@ All LLM processing in Brikstep runs on local models. No project data is sent to 
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 
+## Description-to-3D-model pipeline
+
+Brikstep takes a written description of a character or entity through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied.
+
+1. **Description to prompt:** the user's description is converted into a generation prompt.
+2. **Prompt to concept art:** multiple concept art images are generated from the prompt.
+3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied.
+4. **Concept art to T-pose:** the chosen concept is turned into a T-pose reference.
+5. **T-pose to 3D model:** multiple 3D models are generated from the T-pose.
+6. **Model selection:** the user picks a model to continue with, iterating until satisfied.
+7. **Skeleton:**
+   - Brikstep proposes a skeleton based on the target game engine.
+   - The user can instead import a skeleton from popular formats.
+   - A built-in skeleton editor allows manual changes.
+8. **Skinning proposal:** Brikstep proposes where the skeleton sits relative to the model and the bone weights that drive each part of the mesh.
+9. **Refinement:**
+   - The user can reposition the skeleton relative to the model.
+   - The user can move the skeleton without editing it, to check whether the model deforms correctly.
+   - Weights can be adjusted at any time, independent of skeleton edits.
+
 ## Status
 
 Brikstep is in an early phase. The project is being shaped around the sections above, and this README describes its intended purpose.
