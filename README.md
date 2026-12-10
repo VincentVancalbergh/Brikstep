@@ -41,7 +41,9 @@ The Game Design section of the app captures the core definition of the game.
   - MMO with a server
   - Other
 - **Levels:** the list of levels. A game with a single open world can have one level.
+  - **Music:** each level can have its own music.
   - **Areas:** each level contains its areas.
+    - **Music:** each area can have its own music, which can override the level's music.
 - **Entities:** descriptions of every entity in the game, including the player, NPCs, enemies and bosses. Each entity can include:
   - Visual hints
   - Animations
