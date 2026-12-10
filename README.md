@@ -1,6 +1,6 @@
 # Brikstep
 
-Brikstep is an app that helps someone making a game build the game itself. It starts with a complete design document, which takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page. From there, Brikstep helps build every part of the game using LLMs, while keeping the user in the loop and in control.
+Brikstep is a Python app that helps someone making a game build the game itself. It starts with a complete design document, which takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page. From there, Brikstep helps build every part of the game using LLMs, while keeping the user in the loop and in control.
 
 ## Purpose
 
