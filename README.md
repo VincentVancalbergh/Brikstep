@@ -22,17 +22,20 @@ The goal is a document that a solo developer or a small team can use as the sing
 
 ## AI Models
 
-Brikstep supports both local and hosted AI models.
+Brikstep supports both local and hosted AI models. The user controls, for each operation, which model performs it and where that model is located.
 
 ### Local
 
-Local models run on the user's own hardware.
+Local models run on hardware the user controls.
 
+- **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model.
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
 
 ### Hosted
+
+Hosted models are run by external providers. As with local models, the user chooses per operation whether to use one.
 
 Brikstep interacts with hosted AI coding tools and models:
 
