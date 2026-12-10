@@ -36,6 +36,8 @@ Brikstep takes a written description of a character or entity through to a rigge
 3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied.
 4. **Concept art to T-pose:** the chosen concept is turned into a T-pose reference.
 5. **T-pose to 3D model:** multiple 3D models are generated from the T-pose.
+   - **Recommended model:** Trellis.2 is suggested for this step.
+   - **Slow runs on limited VRAM:** a model that does not fit in the GPU's memory runs much slower. When a model is too large for the available VRAM, Brikstep recommends running large batches of generations overnight.
 6. **Model selection:** the user picks a model to continue with, iterating until satisfied.
 7. **Skeleton:**
    - Brikstep proposes a skeleton based on the target game engine.
