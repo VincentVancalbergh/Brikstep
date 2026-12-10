@@ -20,6 +20,13 @@ Game projects often start with an idea and a lot of unstructured notes. Brikstep
 
 The goal is a document that a solo developer or a small team can use as the single source of truth for what the game is, what it contains and how it will be shipped.
 
+## Local-first AI
+
+All LLM processing in Brikstep runs on local models. No project data is sent to a hosted AI service.
+
+- **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
+- **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
+
 ## Status
 
 Brikstep is in an early phase. The project is being shaped around the sections above, and this README describes its intended purpose.
