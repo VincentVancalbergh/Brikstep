@@ -28,6 +28,29 @@ All LLM processing in Brikstep runs on local models. No project data is sent to 
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
 
+## Game design section
+
+The Game Design section of the app captures the core definition of the game.
+
+- **Name:** the working title of the game.
+- **Engine:** the game engine the project targets.
+- **Multiplayer model:** one of the following:
+  - Singleplayer
+  - Singleplayer, prepared for possible multiplayer later
+  - Session-based multiplayer
+  - MMO with a server
+  - Other
+- **Levels:** the list of levels. A game with a single open world can have one level.
+  - **Areas:** each level contains its areas.
+- **Entities:** descriptions of every entity in the game, including the player, NPCs, enemies and bosses. Each entity can include:
+  - Visual hints
+  - Animations
+  - Sound effects
+  - Mechanics, such as HP, mana, or faction reputation
+- **Entity hierarchy:**
+  - Entities are organized as a tree, so child entities inherit from their parents.
+  - A drag-and-drop interface re-parents entities within the tree.
+
 ## Description-to-3D-model pipeline
 
 Brikstep takes a written description of a character or entity through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied.
