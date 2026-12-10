@@ -73,6 +73,7 @@ To overcome blank-canvas anxiety, the user can start from a preset. A preset pre
 - **Roguelike:** procedurally generated levels, single player, with permadeath as a win/lose rule.
 - **Survival crafting:** open world with a single level, with crafting and needs (hunger, warmth) as global systems.
 - **Puzzle:** single player, a level-based structure, and minimal entities.
+- **Infinite runner:** side-on or behind-the-character perspective, single player, with an endless procedurally generated track, lane-based controls, and a score and progression system. Typical entities are the runner, obstacles, collectibles and power-ups, with swipe or tap controls.
 - **Narrative adventure:** story-led, with branching structure and a focus on entities as characters.
 - **Top-down shooter:** top-down perspective, with session-based multiplayer as an optional choice.
 - **Strategy:** top-down or isometric perspective, with unit entities and a progression and economy system.
