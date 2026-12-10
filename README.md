@@ -44,6 +44,14 @@ Brikstep interacts with hosted AI coding tools and models:
 - **Copilot** (Microsoft)
 - **Gemini** (Google)
 
+## Target platform
+
+Brikstep targets Windows. The app, its user interface and its tooling are built and tested for Windows first.
+
+## User interface
+
+Brikstep has a graphical user interface for the maker. The user creates, opens, edits and saves a design document through the UI, without needing to edit files or use the command line. The UI covers every section of the design document, starts from a preset, lets the user pick the model for each AI operation, and exports the finished document as Markdown.
+
 ## Game design section
 
 The Game Design section of the app captures the core definition of the game.
