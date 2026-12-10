@@ -1,10 +1,10 @@
 # Brikstep
 
-Brikstep is an app that helps someone making a game build a complete design document. It takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page.
+Brikstep is an app that helps someone making a game build the game itself. It starts with a complete design document, which takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page. From there, Brikstep helps build every part of the game using LLMs, while keeping the user in the loop and in control.
 
 ## Purpose
 
-Game projects often start with an idea and a lot of unstructured notes. Brikstep is meant to guide the maker through turning that into a full design document by isolating each area a game needs and capturing it in a consistent form:
+Game projects often start with an idea and a lot of unstructured notes. The first step is to guide the maker through turning that into a full design document by isolating each area a game needs and capturing it in a consistent form. Brikstep then helps build each of those parts with LLM assistance, and the user reviews, chooses and directs every step:
 
 - **Mechanics**: the core rules and systems that make up gameplay, separated out so each one can be defined, tested and revised on its own.
 - **Levels**: the structure, progression and content of each level or stage.
