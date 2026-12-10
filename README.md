@@ -20,13 +20,26 @@ Game projects often start with an idea and a lot of unstructured notes. Brikstep
 
 The goal is a document that a solo developer or a small team can use as the single source of truth for what the game is, what it contains and how it will be shipped.
 
-## Local-first AI
+## AI Models
 
-All LLM processing in Brikstep runs on local models. No project data is sent to a hosted AI service.
+Brikstep supports both local and hosted AI models.
+
+### Local
+
+Local models run on the user's own hardware.
 
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
+
+### Hosted
+
+Brikstep interacts with hosted AI coding tools and models:
+
+- **Claude Code** (Anthropic)
+- **Codex** (OpenAI)
+- **Copilot** (Microsoft)
+- **Gemini** (Google)
 
 ## Game design section
 
