@@ -360,30 +360,34 @@ function getPipeline(entityId: string): EntityPipeline {
  * Updates the state of the Entity Pipeline view.
  */
 function updatePipelineState() {
-  if (pipelineView) {
-    let selectedEntityId = selectedPipelineEntityId;
-
-    if (!selectedEntityId || !currentDesign.entities.some(e => e.id === selectedEntityId)) {
-      selectedEntityId = currentDesign.entities.length > 0 ? currentDesign.entities[0].id : undefined;
-    }
-
-    // Ensure the view and the extension agree on which entity is selected
-    selectedPipelineEntityId = selectedEntityId;
-
-    const selected = selectedEntityId ? getPipeline(selectedEntityId) : null;
-
-    pipelineView.webview.postMessage({
-      type: 'pipelineState',
-      entities: currentDesign.entities.map(e => ({ id: e.id, name: e.name })),
-      selectedEntityId,
-      pipeline: selected,
-      steps: PIPELINE_STEPS,
-      busy: pipelineBusy,
-      error: pipelineError,
-      chosenPrompt: selected ? chosenValue(selected, 'prompt') ?? '' : '',
-      imageUris: selected ? Object.fromEntries(selected.options.conceptArt?.map(option => [option.id, pipelineView.webview.asWebviewUri(vscode.Uri.file(option.value)).toString()]) ?? []) : {}
-    });
+  // Create a local copy of pipelineView to ensure it is not undefined within the .map callback
+  const view = pipelineView;
+  if (!view) {
+    return;
   }
+
+  let selectedEntityId = selectedPipelineEntityId;
+
+  if (!selectedEntityId || !currentDesign.entities.some(e => e.id === selectedEntityId)) {
+    selectedEntityId = currentDesign.entities.length > 0 ? currentDesign.entities[0].id : undefined;
+  }
+
+  // Ensure the view and the extension agree on which entity is selected
+  selectedPipelineEntityId = selectedEntityId;
+
+  const selected = selectedEntityId ? getPipeline(selectedEntityId) : null;
+
+  view.webview.postMessage({
+    type: 'pipelineState',
+    entities: currentDesign.entities.map(e => ({ id: e.id, name: e.name })),
+    selectedEntityId,
+    pipeline: selected,
+    steps: PIPELINE_STEPS,
+    busy: pipelineBusy,
+    error: pipelineError,
+    chosenPrompt: selected ? chosenValue(selected, 'prompt') ?? '' : '',
+    imageUris: selected ? Object.fromEntries(selected.options.conceptArt?.map(option => [option.id, view.webview.asWebviewUri(vscode.Uri.file(option.value)).toString()]) ?? []) : {}
+  });
 }
 
 /**

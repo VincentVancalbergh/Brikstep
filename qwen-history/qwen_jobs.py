@@ -26,6 +26,7 @@ HOUSE_RULES = """House rules for Brikstep (a VS Code extension written in TypeSc
 - Keep every existing `export` keyword. Anything another file imports must be exported.
 - Tests live in src/test/ and import siblings with paths like "../storage" and "../model/designDocument" (never "../src/...").
 - Tests use only: import { describe, it, beforeEach, afterEach } from "node:test"; import * as assert from "node:assert/strict";
+  Because of `import * as assert`, assert itself is not a function: never write assert(x), always assert.ok(x). Never use Jest (jest.fn, expect).
 - Runtime code uses only Node built-ins and the VS Code API. Use the global fetch, never node-fetch.
 - Only src/extension.ts may import "vscode".
 - IMPORTS: before answering, check that every type, interface and function you use is imported at the top of

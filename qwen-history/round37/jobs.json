@@ -1,0 +1,13 @@
+[
+  {
+    "path": "src/extension.ts",
+    "max_tokens": 13000,
+    "instructions": "One compile fix, keep everything else and all comments. In updatePipelineState, TypeScript reports that pipelineView is possibly undefined inside the `.map(option => ...)` callback (a module-level `let` could change before the callback runs, so the earlier `if (pipelineView)` check does not carry into it). At the start of updatePipelineState write `const view = pipelineView; if (!view) { return; }` and use `view` everywhere in the function instead of pipelineView (view.webview.postMessage, view.webview.asWebviewUri). Add a comment explaining why a local copy is needed."
+  },
+  {
+    "path": "src/test/pipeline.test.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 8000,
+    "instructions": "Two compile fixes, keep everything else and all comments:\n1. node:test has no `assert`. Change the first import to `import { describe, it } from 'node:test';` and add `import * as assert from 'node:assert/strict';` (the same as the other test files).\n2. In the generateConceptArtOptions test with 3 images, `calls` is used as a list but declared as a number, and after the function that uses it. Replace with, BEFORE fakeRender: `const calls: { prompt: string; seed: number }[] = [];` and `const fakeRender = async (prompt: string, seed: number) => { calls.push({ prompt, seed }); return 'img' + calls.length + '.png'; };`. Then assert calls.length is 3, every call's prompt is 'a knight', and every seed has typeof 'number'."
+  }
+]

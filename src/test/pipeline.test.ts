@@ -3,7 +3,8 @@
  * It uses the node:test module for testing and imports necessary types and functions from sibling modules.
  */
 
-import { describe, it, assert } from "node:test";
+import { describe, it } from "node:test";
+import * as assert from "node:assert/strict";
 import { createEntityPipeline, PIPELINE_STEPS, advance, goBack, chooseOption, generatePromptOption, buildPromptRequest, addOption, chosenValue, generateConceptArtOptions } from "../pipeline/pipeline";
 import { Entity } from "../model/designDocument";
 
@@ -99,13 +100,20 @@ describe('Pipeline Tests', () => {
     const pipeline = createEntityPipeline('entity1');
     const option = addOption(pipeline, 'prompt', 'a knight');
     chooseOption(pipeline, 'prompt', option.id);
-    const fakeRender = async (prompt: string, seed: number) => `img${calls.length + 1}.png`;
-    let calls = 0;
+    const calls: { prompt: string; seed: number }[] = [];
+    const fakeRender = async (prompt: string, seed: number) => {
+      calls.push({ prompt, seed });
+      return 'img' + calls.length + '.png';
+    };
     const options = await generateConceptArtOptions(pipeline, 3, fakeRender);
     assert.equal(options.length, 3);
     assert.equal(options[0].value, 'img1.png');
     assert.equal(options[1].value, 'img2.png');
     assert.equal(options[2].value, 'img3.png');
-    assert.equal(calls, 3);
+    assert.equal(calls.length, 3);
+    calls.forEach(call => {
+      assert.strictEqual(call.prompt, 'a knight');
+      assert(typeof call.seed === 'number');
+    });
   });
 });
