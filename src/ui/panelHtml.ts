@@ -2,6 +2,8 @@
  * This file returns the HTML for the sidebar webview in the Brikstep VS Code extension.
  * A webview is a sandboxed iframe that allows the extension to render custom HTML content.
  * The webview communicates with the extension using the postMessage API in both directions.
+ * The script part of the webview is built using + concatenation to avoid conflicts with the outer TypeScript template string.
+ * Elements are created using document.createElement to prevent XSS vulnerabilities.
  */
 
 export function panelHtml(nonce: string): string {
@@ -83,6 +85,16 @@ export function panelHtml(nonce: string): string {
             }
             .entity-edit textarea {
                 margin-bottom: 10px;
+            }
+            .drop-zone {
+                border: 2px dashed var(--vscode-input-border);
+                padding: 10px;
+                margin-top: 10px;
+                text-align: center;
+            }
+            .selected {
+                background-color: var(--vscode-list-activeSelectionBackground);
+                color: var(--vscode-list-activeSelectionForeground);
             }
         </style>
     </head>
@@ -193,6 +205,7 @@ export function panelHtml(nonce: string): string {
                 <div class="form-group">
                     <label>Entities:</label>
                     <ul id="entityTree" class="entity-tree"></ul>
+                    <div id="topLevelDrop" class="drop-zone">Drop an entity here to move it to the top level</div>
                     <input type="text" id="newEntityName" placeholder="New Entity Name">
                     <button id="addEntity">Add Entity</button>
                 </div>
@@ -229,146 +242,245 @@ export function panelHtml(nonce: string): string {
             // Acquire the VS Code API to communicate with the extension
             const vscode = acquireVsCodeApi();
 
-            // Event listener for preset selection
-            document.getElementById('preset').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'setPreset', value: event.target.value });
-            });
-
-            // Event listener for apply preset button
-            document.getElementById('applyPreset').addEventListener('click', () => {
-                const preset = document.getElementById('preset').value;
-                vscode.postMessage({ command: 'setPreset', value: preset });
-            });
-
-            // Event listener for text field changes
-            const textFields = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
-            textFields.forEach(field => {
-                document.getElementById(field).addEventListener('change', (event) => {
-                    vscode.postMessage({ command: 'setField', field, value: event.target.value });
-                });
-            });
-
-            // Event listener for multiplayer model selection
-            document.getElementById('multiplayerModel').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'setField', field: 'multiplayerModel', value: event.target.value });
-            });
-
-            // Event listener for list field changes
-            const listFields = ['designPillars', 'globalSystems'];
-            listFields.forEach(field => {
-                document.getElementById(field).addEventListener('change', (event) => {
-                    vscode.postMessage({ command: 'setList', field, value: event.target.value.split('\\n') });
-                });
-            });
-
-            // Event listener for add level button
-            document.getElementById('addLevel').addEventListener('click', () => {
-                const name = document.getElementById('newLevelName').value;
-                vscode.postMessage({ command: 'addLevel', name });
-            });
-
-            // Event listener for add entity button
-            document.getElementById('addEntity').addEventListener('click', () => {
-                const name = document.getElementById('newEntityName').value;
-                const parentId = selectedEntityId;
-                vscode.postMessage({ command: 'addEntity', name, parentId });
-            });
-
-            // Event listener for remove entity button
-            document.getElementById('removeEntity').addEventListener('click', () => {
-                const id = selectedEntityId;
-                vscode.postMessage({ command: 'removeEntity', id });
-            });
-
-            // Event listener for entity tree drag and drop
+            // State
+            let currentDesign = null;
             let selectedEntityId = null;
-            document.getElementById('entityTree').addEventListener('dragstart', (event) => {
-                selectedEntityId = event.target.dataset.id;
-            });
+            let draggedEntityId = null;
 
-            document.getElementById('entityTree').addEventListener('dragover', (event) => {
-                event.preventDefault();
-            });
-
-            document.getElementById('entityTree').addEventListener('drop', (event) => {
-                event.preventDefault();
-                const newParentId = event.target.dataset.id;
-                vscode.postMessage({ command: 'reParentEntity', id: selectedEntityId, newParentId });
-            });
-
-            // Event listener for entity selection
-            document.getElementById('entityTree').addEventListener('click', (event) => {
-                if (event.target.tagName === 'LI') {
-                    selectedEntityId = event.target.dataset.id;
-                    updateEntityEditPanel();
-                }
-            });
-
-            // Event listener for entity edit panel changes
-            document.getElementById('entityName').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { name: event.target.value } });
-            });
-
-            document.getElementById('entityDescription').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { description: event.target.value } });
-            });
-
-            document.getElementById('entityVisualHints').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { visualHints: event.target.value.split('\\n') } });
-            });
-
-            document.getElementById('entityAnimations').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { animations: event.target.value.split('\\n') } });
-            });
-
-            document.getElementById('entitySoundEffects').addEventListener('change', (event) => {
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { soundEffects: event.target.value.split('\\n') } });
-            });
-
-            document.getElementById('entityMechanics').addEventListener('change', (event) => {
-                const mechanics = {};
-                event.target.value.split('\\n').forEach(line => {
-                    const [key, value] = line.split(':').map(part => part.trim());
-                    mechanics[key] = isNaN(value) ? value : parseFloat(value);
+            // Wire static inputs
+            function wireStaticInputs() {
+                const textFields = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
+                textFields.forEach(field => {
+                    document.getElementById(field).addEventListener('change', (event) => {
+                        vscode.postMessage({ command: 'setField', field, value: event.target.value });
+                    });
                 });
-                vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { mechanics } });
-            });
 
-            // Event listener for actions buttons
-            document.getElementById('newDesign').addEventListener('click', () => {
-                vscode.postMessage({ command: 'runCommand', value: 'brikstep.new' });
-            });
+                document.getElementById('multiplayerModel').addEventListener('change', (event) => {
+                    vscode.postMessage({ command: 'setField', field: 'multiplayerModel', value: event.target.value });
+                });
 
-            document.getElementById('openDesign').addEventListener('click', () => {
-                vscode.postMessage({ command: 'runCommand', value: 'brikstep.open' });
-            });
+                const listFields = ['designPillars', 'globalSystems'];
+                listFields.forEach(field => {
+                    document.getElementById(field).addEventListener('change', (event) => {
+                        vscode.postMessage({ command: 'setList', field, value: event.target.value });
+                    });
+                });
 
-            document.getElementById('saveDesign').addEventListener('click', () => {
-                vscode.postMessage({ command: 'runCommand', value: 'brikstep.save' });
-            });
+                document.getElementById('applyPreset').addEventListener('click', () => {
+                    const preset = document.getElementById('preset').value;
+                    vscode.postMessage({ command: 'setPreset', value: preset });
+                });
 
-            document.getElementById('exportMarkdown').addEventListener('click', () => {
-                vscode.postMessage({ command: 'runCommand', value: 'brikstep.exportMarkdown' });
-            });
+                document.getElementById('addLevel').addEventListener('click', () => {
+                    const name = document.getElementById('newLevelName').value;
+                    if (name.trim() !== '') {
+                        vscode.postMessage({ command: 'addLevel', name });
+                        document.getElementById('newLevelName').value = '';
+                    }
+                });
 
-            // Message listener for updates from the extension
-            window.addEventListener('message', (event) => {
-                const message = event.data;
-                if (message.type === 'state') {
-                    // Update form fields with the new state
-                    const { design, presets } = message;
-                    updatePresets(presets);
-                    updateTextFields(design);
-                    updateMultiplayerModel(design);
-                    updateListFields(design);
-                    updateLevels(design.levels);
-                    updateEntities(design.entities);
-                    updateEntityEditPanel();
+                document.getElementById('addEntity').addEventListener('click', () => {
+                    const name = document.getElementById('newEntityName').value;
+                    if (name.trim() !== '') {
+                        vscode.postMessage({ command: 'addEntity', name, parentId: selectedEntityId || undefined });
+                        document.getElementById('newEntityName').value = '';
+                    }
+                });
+
+                document.getElementById('removeEntity').addEventListener('click', () => {
+                    if (selectedEntityId) {
+                        vscode.postMessage({ command: 'removeEntity', id: selectedEntityId });
+                    }
+                });
+
+                document.getElementById('newDesign').addEventListener('click', () => {
+                    vscode.postMessage({ command: 'runCommand', value: 'brikstep.new' });
+                });
+
+                document.getElementById('openDesign').addEventListener('click', () => {
+                    vscode.postMessage({ command: 'runCommand', value: 'brikstep.open' });
+                });
+
+                document.getElementById('saveDesign').addEventListener('click', () => {
+                    vscode.postMessage({ command: 'runCommand', value: 'brikstep.save' });
+                });
+
+                document.getElementById('exportMarkdown').addEventListener('click', () => {
+                    vscode.postMessage({ command: 'runCommand', value: 'brikstep.exportMarkdown' });
+                });
+
+                document.getElementById('entityName').addEventListener('change', (event) => {
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { name: event.target.value } });
+                });
+
+                document.getElementById('entityDescription').addEventListener('change', (event) => {
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { description: event.target.value } });
+                });
+
+                document.getElementById('entityVisualHints').addEventListener('change', (event) => {
+                    const hints = event.target.value.split('\\n').map(line => line.trim()).filter(line => line !== '');
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { visualHints: hints } });
+                });
+
+                document.getElementById('entityAnimations').addEventListener('change', (event) => {
+                    const animations = event.target.value.split('\\n').map(line => line.trim()).filter(line => line !== '');
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { animations: animations } });
+                });
+
+                document.getElementById('entitySoundEffects').addEventListener('change', (event) => {
+                    const effects = event.target.value.split('\\n').map(line => line.trim()).filter(line => line !== '');
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { soundEffects: effects } });
+                });
+
+                document.getElementById('entityMechanics').addEventListener('change', (event) => {
+                    const mechanics = {};
+                    event.target.value.split('\\n').forEach(line => {
+                        const [key, value] = line.split(':').map(part => part.trim());
+                        mechanics[key] = isNaN(value) ? value : parseFloat(value);
+                    });
+                    vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { mechanics } });
+                });
+            }
+
+            // Render levels
+            function renderLevels(levels) {
+                const levelsContainer = document.getElementById('levels');
+                levelsContainer.innerHTML = '';
+                levels.forEach((level, index) => {
+                    levelsContainer.appendChild(renderLevelNode(level, [index]));
+                });
+            }
+
+            // Render level node
+            function renderLevelNode(node, path) {
+                const li = document.createElement('li');
+                li.textContent = node.name;
+
+                const musicInput = document.createElement('input');
+                musicInput.type = 'text';
+                musicInput.placeholder = path.length > 1 ? 'inherits parent music' : '';
+                musicInput.value = node.music || '';
+                musicInput.addEventListener('change', (event) => {
+                    vscode.postMessage({ command: 'setMusic', path, value: event.target.value });
+                });
+                li.appendChild(musicInput);
+
+                const areaNameInput = document.createElement('input');
+                areaNameInput.type = 'text';
+                areaNameInput.placeholder = 'Area Name';
+                li.appendChild(areaNameInput);
+
+                const addAreaButton = document.createElement('button');
+                addAreaButton.textContent = '+ Area';
+                addAreaButton.addEventListener('click', () => {
+                    const name = areaNameInput.value.trim();
+                    if (name !== '') {
+                        vscode.postMessage({ command: 'addArea', path, name });
+                        areaNameInput.value = '';
+                    }
+                });
+                li.appendChild(addAreaButton);
+
+                const removeButton = document.createElement('button');
+                removeButton.textContent = 'Remove';
+                removeButton.addEventListener('click', () => {
+                    vscode.postMessage({ command: 'removeLevelNode', path });
+                });
+                li.appendChild(removeButton);
+
+                const ul = document.createElement('ul');
+                if (node.areas) {
+                    node.areas.forEach((area, areaIndex) => {
+                        ul.appendChild(renderLevelNode(area, path.concat([areaIndex])));
+                    });
                 }
-            });
+                li.appendChild(ul);
 
-            // Function to update presets dropdown
-            function updatePresets(presets) {
+                return li;
+            }
+
+            // Render entities
+            function renderEntities(entities) {
+                const entityTree = document.getElementById('entityTree');
+                entityTree.innerHTML = '';
+                entities.forEach(entity => {
+                    if (!entity.parentId) {
+                        entityTree.appendChild(renderEntityNode(entity, entities));
+                    }
+                });
+            }
+
+            // Render entity node
+            function renderEntityNode(entity, all) {
+                const li = document.createElement('li');
+                li.textContent = entity.name;
+                li.draggable = true;
+                li.dataset.id = entity.id;
+                if (selectedEntityId === entity.id) {
+                    li.classList.add('selected');
+                }
+
+                li.addEventListener('dragstart', (event) => {
+                    event.stopPropagation();
+                    draggedEntityId = entity.id;
+                });
+
+                li.addEventListener('dragover', (event) => {
+                    event.preventDefault();
+                });
+
+                li.addEventListener('drop', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (draggedEntityId && draggedEntityId !== entity.id) {
+                        vscode.postMessage({ command: 'reParentEntity', id: draggedEntityId, newParentId: entity.id });
+                    }
+                });
+
+                li.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    selectedEntityId = entity.id;
+                    renderEntities(all);
+                    renderEntityEditor();
+                });
+
+                const ul = document.createElement('ul');
+                all.forEach(child => {
+                    if (child.parentId === entity.id) {
+                        ul.appendChild(renderEntityNode(child, all));
+                    }
+                });
+                li.appendChild(ul);
+
+                return li;
+            }
+
+            // Render entity editor
+            function renderEntityEditor() {
+                const entityEdit = document.getElementById('entityEdit');
+                if (!selectedEntityId) {
+                    entityEdit.style.display = 'none';
+                    return;
+                }
+
+                entityEdit.style.display = 'block';
+                const entity = currentDesign.entities.find(e => e.id === selectedEntityId);
+                if (entity) {
+                    const fields = ['entityName', 'entityDescription', 'entityVisualHints', 'entityAnimations', 'entitySoundEffects', 'entityMechanics'];
+                    fields.forEach(field => {
+                        const input = document.getElementById(field);
+                        if (input !== document.activeElement) {
+                            input.value = entity[field] || '';
+                        }
+                    });
+                }
+            }
+
+            // Apply state
+            function applyState(design, presets) {
+                currentDesign = design;
+
                 const presetSelect = document.getElementById('preset');
                 presetSelect.innerHTML = '';
                 presets.forEach(preset => {
@@ -377,190 +489,42 @@ export function panelHtml(nonce: string): string {
                     option.textContent = preset;
                     presetSelect.appendChild(option);
                 });
-            }
 
-            // Function to update text fields
-            function updateTextFields(design) {
-                textFields.forEach(field => {
+                const fields = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones', 'multiplayerModel'];
+                fields.forEach(field => {
                     const input = document.getElementById(field);
                     if (input !== document.activeElement) {
                         input.value = design[field] || '';
                     }
                 });
-            }
 
-            // Function to update multiplayer model
-            function updateMultiplayerModel(design) {
-                const input = document.getElementById('multiplayerModel');
-                if (input !== document.activeElement) {
-                    input.value = design.multiplayerModel || 'singleplayer';
-                }
-            }
-
-            // Function to update list fields
-            function updateListFields(design) {
+                const listFields = ['designPillars', 'globalSystems'];
                 listFields.forEach(field => {
                     const textarea = document.getElementById(field);
                     if (textarea !== document.activeElement) {
                         textarea.value = design[field].join('\\n') || '';
                     }
                 });
-            }
 
-            // Function to update levels
-            function updateLevels(levels) {
-                const levelsList = document.getElementById('levels');
-                levelsList.innerHTML = '';
-                levels.forEach((level, index) => {
-                    const li = document.createElement('li');
-                    li.textContent = level.name;
-                    li.draggable = true;
-                    li.dataset.id = index;
-                    li.addEventListener('dragstart', (event) => {
-                        selectedEntityId = event.target.dataset.id;
-                    });
-                    li.addEventListener('dragover', (event) => {
-                        event.preventDefault();
-                    });
-                    li.addEventListener('drop', (event) => {
-                        event.preventDefault();
-                        const newParentId = event.target.dataset.id;
-                        vscode.postMessage({ command: 'reParentEntity', id: selectedEntityId, newParentId });
-                    });
-                    levelsList.appendChild(li);
-
-                    // Music input
-                    const musicInput = document.createElement('input');
-                    musicInput.type = 'text';
-                    musicInput.placeholder = 'inherits parent music';
-                    musicInput.value = level.music || '';
-                    musicInput.addEventListener('change', (event) => {
-                        vscode.postMessage({ command: 'setMusic', path: [index], value: event.target.value });
-                    });
-                    li.appendChild(musicInput);
-
-                    // Add Area button
-                    const addAreaButton = document.createElement('button');
-                    addAreaButton.textContent = '+ Area';
-                    addAreaButton.addEventListener('click', () => {
-                        const areaName = prompt('Enter area name');
-                        if (areaName) {
-                            vscode.postMessage({ command: 'addArea', path: [index], name: areaName });
-                        }
-                    });
-                    li.appendChild(addAreaButton);
-
-                    // Remove button
-                    const removeButton = document.createElement('button');
-                    removeButton.textContent = 'Remove';
-                    removeButton.addEventListener('click', () => {
-                        vscode.postMessage({ command: 'removeLevelNode', path: [index] });
-                    });
-                    li.appendChild(removeButton);
-
-                    // Areas
-                    if (level.areas) {
-                        level.areas.forEach((area, areaIndex) => {
-                            const areaLi = document.createElement('li');
-                            areaLi.textContent = area.name;
-                            areaLi.draggable = true;
-                            areaLi.dataset.id = `${index}-${areaIndex}`;
-                            areaLi.addEventListener('dragstart', (event) => {
-                                selectedEntityId = event.target.dataset.id;
-                            });
-                            areaLi.addEventListener('dragover', (event) => {
-                                event.preventDefault();
-                            });
-                            areaLi.addEventListener('drop', (event) => {
-                                event.preventDefault();
-                                const newParentId = event.target.dataset.id;
-                                vscode.postMessage({ command: 'reParentEntity', id: selectedEntityId, newParentId });
-                            });
-                            li.appendChild(areaLi);
-
-                            // Music input
-                            const areaMusicInput = document.createElement('input');
-                            areaMusicInput.type = 'text';
-                            areaMusicInput.placeholder = 'inherits parent music';
-                            areaMusicInput.value = area.music || '';
-                            areaMusicInput.addEventListener('change', (event) => {
-                                vscode.postMessage({ command: 'setMusic', path: [index, areaIndex], value: event.target.value });
-                            });
-                            areaLi.appendChild(areaMusicInput);
-
-                            // Remove button
-                            const areaRemoveButton = document.createElement('button');
-                            areaRemoveButton.textContent = 'Remove';
-                            areaRemoveButton.addEventListener('click', () => {
-                                vscode.postMessage({ command: 'removeLevelNode', path: [index, areaIndex] });
-                            });
-                            areaLi.appendChild(areaRemoveButton);
-                        });
-                    }
-                });
-            }
-
-            // Function to update entities
-            function updateEntities(entities) {
-                const entityTree = document.getElementById('entityTree');
-                entityTree.innerHTML = '';
-                entities.forEach(entity => {
-                    const li = document.createElement('li');
-                    li.textContent = entity.name;
-                    li.draggable = true;
-                    li.dataset.id = entity.id;
-                    li.addEventListener('dragstart', (event) => {
-                        selectedEntityId = event.target.dataset.id;
-                    });
-                    li.addEventListener('dragover', (event) => {
-                        event.preventDefault();
-                    });
-                    li.addEventListener('drop', (event) => {
-                        event.preventDefault();
-                        const newParentId = event.target.dataset.id;
-                        vscode.postMessage({ command: 'reParentEntity', id: selectedEntityId, newParentId });
-                    });
-                    entityTree.appendChild(li);
-
-                    if (entity.children) {
-                        entity.children.forEach(child => {
-                            const childLi = document.createElement('li');
-                            childLi.textContent = child.name;
-                            childLi.draggable = true;
-                            childLi.dataset.id = child.id;
-                            childLi.addEventListener('dragstart', (event) => {
-                                selectedEntityId = event.target.dataset.id;
-                            });
-                            childLi.addEventListener('dragover', (event) => {
-                                event.preventDefault();
-                            });
-                            childLi.addEventListener('drop', (event) => {
-                                event.preventDefault();
-                                const newParentId = event.target.dataset.id;
-                                vscode.postMessage({ command: 'reParentEntity', id: selectedEntityId, newParentId });
-                            });
-                            li.appendChild(childLi);
-                        });
-                    }
-                });
-            }
-
-            // Function to update entity edit panel
-            function updateEntityEditPanel() {
-                if (selectedEntityId) {
-                    const entity = entities.find(e => e.id === selectedEntityId);
-                    if (entity) {
-                        document.getElementById('entityName').value = entity.name;
-                        document.getElementById('entityDescription').value = entity.description || '';
-                        document.getElementById('entityVisualHints').value = entity.visualHints.join('\\n') || '';
-                        document.getElementById('entityAnimations').value = entity.animations.join('\\n') || '';
-                        document.getElementById('entitySoundEffects').value = entity.soundEffects.join('\\n') || '';
-                        document.getElementById('entityMechanics').value = Object.entries(entity.mechanics).map(([key, value]) => `${key}: ${value}`).join('\\n') || '';
-                    }
+                if (!design.entities.find(e => e.id === selectedEntityId)) {
+                    selectedEntityId = null;
                 }
+
+                renderLevels(design.levels);
+                renderEntities(design.entities);
+                renderEntityEditor();
             }
 
-            // Send ready message to the extension
+            // Message listener for updates from the extension
+            window.addEventListener('message', (event) => {
+                const message = event.data;
+                if (message.type === 'state') {
+                    applyState(message.design, message.presets);
+                }
+            });
+
+            // Wire static inputs and send ready message
+            wireStaticInputs();
             vscode.postMessage({ command: 'ready' });
         </script>
     </body>
