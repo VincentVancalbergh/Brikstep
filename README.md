@@ -1,6 +1,6 @@
 # Brikstep
 
-Brikstep is a Python app that helps someone making a game build the game itself. It starts with a complete design document, which takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page. From there, Brikstep helps build every part of the game using LLMs, while keeping the user in the loop and in control.
+Brikstep is a Visual Studio Extension that helps someone making a game build the game itself. It starts with a complete design document, which takes the scattered decisions behind a game and organizes them into one structured, reviewable plan, from the core mechanics to the final store page. From there, Brikstep helps build every part of the game using LLMs, while keeping the user in the loop and in control.
 
 ## Purpose
 
@@ -18,7 +18,7 @@ Game projects often start with an idea and a lot of unstructured notes. The firs
 - **Website**: the game's website and what it needs to communicate.
 - **Other production needs**: anything else a complete design document should cover.
 
-The goal is a document that a solo developer or a small team can use as the single source of truth for what the game is, what it contains and how it will be shipped.
+The goal is a supporting the person with a great idea in every way to reaching a completed and published game.
 
 ## AI Models
 
@@ -28,7 +28,7 @@ Brikstep supports both local and hosted AI models. The user controls, for each o
 
 Local models run on hardware the user controls.
 
-- **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model.
+- **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model. Ollama is used to interact with the LLM.
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
@@ -37,25 +37,33 @@ Local models run on hardware the user controls.
 
 Hosted models are run by external providers. As with local models, the user chooses per operation whether to use one.
 
-Brikstep interacts with hosted AI coding tools and models:
+Brikstep interacts with hosted AI coding tools and models using their respective CLI:
 
 - **Claude Code** (Anthropic)
 - **Codex** (OpenAI)
 - **Copilot** (Microsoft)
 - **Gemini** (Google)
+- **Ollama** Cloud
 
 ## Target platform
 
-Brikstep targets Windows. The app, its user interface and its tooling are built and tested for Windows first.
+Brikstep primarily targets Windows. The app, its user interface and its tooling are built and tested for Windows first. But where possible, a multi-platform approach is taken.
 
 ## User interface
 
 Brikstep has a graphical user interface for the maker. The user creates, opens, edits and saves a design document through the UI, without needing to edit files or use the command line. The UI covers every section of the design document, starts from a preset, lets the user pick the model for each AI operation, and exports the finished document as Markdown.
 
+The UI is built as a menu in the Primary Side Bar and multiple focus areas in the center.
+
+In the Brikstep Side bar the user can open the:
+- Game Design UI (see Game Design section)
+- 3D Entity pipeline (see Description-to-3D-model pipeline)
+
 ## Game design section
 
-The Game Design section of the app captures the core definition of the game.
+The Game Design UI provides the core definition of the game.
 
+- **Preset:** Selecting a preset sets the other fields to values intended to deliver a specific result. Every value stays editable. (see Presets)
 - **Name:** the working title of the game.
 - **Pitch and core loop:** a one or two sentence description of the game, and the moment-to-moment loop the player repeats. The rest of the section should support this.
 - **Design pillars:** three to five principles that settle design disputes, such as "exploration over combat" or "readable difficulty".
@@ -69,18 +77,20 @@ The Game Design section of the app captures the core definition of the game.
   - Session-based multiplayer
   - MMO with a server
   - Other
-- **Levels:** the list of levels. A game with a single open world can have one level.
+- **Levels:** A tree structure holding the list of levels and their areas. A game with a single open world can have one level.
   - **Music:** each level can have its own music.
-  - **Areas:** each level contains its areas.
+  - **Areas:** each level contains its areas. Areas can have their own subareas.
     - **Music:** each area can have its own music, which can override the level's music.
-- **Entities:** descriptions of every entity in the game, including the player, NPCs, enemies and bosses. Each entity can include:
+- **Entities:** A tree structure of every entity in the game, including the player, NPCs, enemies and bosses. Each entity can include:
+  - Name
+  - Description
   - Visual hints
   - Animations
   - Sound effects
   - Mechanics, such as HP, mana, or faction reputation
-- **Entity hierarchy:**
-  - Entities are organized as a tree, so child entities inherit from their parents.
-  - A drag-and-drop interface re-parents entities within the tree.
+  - Entity hierarchy:
+    - Entities are organized as a tree, so child entities inherit from their parents.
+    - A drag-and-drop interface re-parents entities within the tree.
 - **Global systems:** the game-wide rules that entities plug into, such as the faction system, combat model, crafting, and damage and stat formulas. These give entity stats a shared meaning.
 - **Progression and economy:** XP, unlocks, currencies, and how items and rewards flow through the game.
 - **Win, lose and save rules:** the end conditions, failure states, and whether saves are manual, automatic or checkpoint-based.
@@ -107,18 +117,18 @@ To overcome blank-canvas anxiety, the user can start from a preset. A preset pre
 
 ## Description-to-3D-model pipeline
 
-Brikstep takes a written description of a character or entity through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied.
+Brikstep takes a written description of a character or entity through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied. The intended path is to process entities in batches and let the app switch LLM models.
 
-1. **Description to prompt:** the user's description is converted into a generation prompt.
-2. **Prompt to concept art:** multiple concept art images are generated from the prompt.
-3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied.
-4. **Concept art to T-pose:** the chosen concept is turned into a T-pose reference.
-5. **T-pose to 3D model:** multiple 3D models are generated from the T-pose.
-   - **Recommended model:** Trellis.2 is suggested for this step.
-   - **Fit depends on expected load:** whether a model fits depends on the GPU load the user expects during processing. Brikstep shows the current GPU load and which models will fit within it.
-   - **Mixed VRAM and system RAM:** the user can choose to run a model that spills from VRAM into system RAM. This is slower, but may give better results.
-   - **Overnight batches:** when a model runs out of VRAM, Brikstep recommends running large batches of generations overnight.
-6. **Model selection:** the user picks a model to continue with, iterating until satisfied.
+- **Fit depends on expected load:** whether a model fits depends on the GPU load the user expects during processing. Brikstep shows the current GPU load and which models will fit within it.
+- **Mixed VRAM and system RAM:** the user can choose to run a model that spills from VRAM into system RAM. This is slower, but may give better results.
+- **Overnight batches:** when a model runs out of VRAM, Brikstep recommends running large batches of generations overnight.
+
+1. **Description to prompt:** the user's description is converted into a generation prompt (suggested LLM Qwen3.5 12B).
+2. **Prompt to concept art:** multiple concept art images are generated from the prompt (suggested FLUX.1 schnell in fp8).
+3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied. When chosing they must crop the concept art to the figure to be used as base for the next step.
+4. **Concept art to T-pose:** for the chosen concept, the background is removed and the figure is turned into a T-pose reference (suggested Qwen-Image-Edit (2509 release, fp8)).
+5. **T-pose to 3D model:** multiple 3D models are generated from the T-pose (suggested Trellis.2).
+6. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art.
 7. **Skeleton:**
    - Brikstep proposes a skeleton based on the target game engine.
    - The user can instead import a skeleton from popular formats.
