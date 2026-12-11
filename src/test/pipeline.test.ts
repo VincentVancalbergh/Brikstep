@@ -113,7 +113,7 @@ describe('Pipeline Tests', () => {
     assert.equal(calls.length, 3);
     calls.forEach(call => {
       assert.strictEqual(call.prompt, 'a knight');
-      assert(typeof call.seed === 'number');
+      assert.ok(typeof call.seed === 'number');
     });
   });
 });

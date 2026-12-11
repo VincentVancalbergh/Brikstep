@@ -1,0 +1,8 @@
+[
+  {
+    "path": "src/test/pipeline.test.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 8000,
+    "instructions": "One compile fix, keep everything else and all comments: line 116 calls `assert(typeof call.seed === 'number')`, but with `import * as assert` assert is a module, not a function. Change it to `assert.equal(typeof call.seed, 'number');`. Check the whole file for any other bare `assert(` call and change it to assert.ok(...)."
+  }
+]
