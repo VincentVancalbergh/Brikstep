@@ -186,3 +186,51 @@ export async function generatePromptOption(p: EntityPipeline, entity: Entity, ga
   const trimmedResponse = response.trim();
   return addOption(p, 'prompt', trimmedResponse);
 }
+
+// Function to get the value of the chosen option for a step
+/**
+ * Returns the value of the chosen option for a given step.
+ * @param p - The entity pipeline to get the chosen value from.
+ * @param step - The step ID to get the chosen value for.
+ * @returns The value of the chosen option, or undefined if nothing is chosen.
+ */
+export function chosenValue(p: EntityPipeline, step: PipelineStepId): string | undefined {
+  const chosenOptionId = p.chosen[step];
+  if (!chosenOptionId) {
+    return undefined;
+  }
+
+  const options = p.options[step];
+  if (!options) {
+    return undefined;
+  }
+
+  const chosenOption = options.find(option => option.id === chosenOptionId);
+  return chosenOption ? chosenOption.value : undefined;
+}
+
+// Function to generate concept art options
+/**
+ * Generates concept art options by rendering images based on the chosen prompt.
+ * @param p - The entity pipeline to generate concept art options for.
+ * @param count - The number of concept art options to generate.
+ * @param render - A function that takes a prompt and a seed, and returns a promise that resolves to the path of the saved image file.
+ * @returns A promise that resolves to an array of new PipelineOption instances.
+ * @throws Will throw an error if there is no chosen prompt.
+ */
+export async function generateConceptArtOptions(p: EntityPipeline, count: number, render: (prompt: string, seed: number) => Promise<string>): Promise<PipelineOption[]> {
+  const prompt = chosenValue(p, 'prompt');
+  if (!prompt) {
+    throw new Error('Choose a prompt first');
+  }
+
+  const newOptions: PipelineOption[] = [];
+  for (let i = 0; i < count; i++) {
+    const seed = Math.floor(Math.random() * 2147483647);
+    const imagePath = await render(prompt, seed);
+    const option = addOption(p, 'conceptArt', imagePath);
+    newOptions.push(option);
+  }
+
+  return newOptions;
+}

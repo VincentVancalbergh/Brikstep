@@ -74,6 +74,11 @@
           "default": "http://localhost:11434",
           "description": "Address of the Ollama server used for local models. Can be another machine on your network."
         },
+        "brikstep.comfyuiHost": {
+          "type": "string",
+          "default": "http://127.0.0.1:8188",
+          "description": "Address of the ComfyUI server used to generate images (concept art)."
+        },
         "brikstep.operations": {
           "type": "object",
           "default": {},

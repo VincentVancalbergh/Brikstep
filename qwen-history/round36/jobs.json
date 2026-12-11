@@ -1,0 +1,33 @@
+[
+  {
+    "path": "src/ai/comfyui.ts",
+    "max_tokens": 9000,
+    "instructions": "One fix, keep everything else and all comments. queue does not catch a failed connection, so the user sees a raw 'Network error' instead of a helpful message. Wrap only the fetch call in try/catch: `let response: Response; try { response = await fetch(...); } catch { throw new Error('ComfyUI is not reachable at ' + this.host + '. Is it running?'); }`. Comment why."
+  },
+  {
+    "path": "src/pipeline/pipeline.ts",
+    "max_tokens": 9000,
+    "instructions": "Add two functions, keep everything else and all comments; comment both for a beginner:\n1. `export function chosenValue(p: EntityPipeline, step: PipelineStepId): string | undefined` returns the value of the chosen option of that step, or undefined when nothing is chosen.\n2. `export async function generateConceptArtOptions(p: EntityPipeline, count: number, render: (prompt: string, seed: number) => Promise<string>): Promise<PipelineOption[]>`. It reads the chosen prompt with chosenValue(p, 'prompt') and throws Error('Choose a prompt first') when there is none. For i from 0 to count - 1 it picks a seed with Math.floor(Math.random() * 2147483647), awaits render(prompt, seed), which returns the path of the saved image file, and stores that path with addOption(p, 'conceptArt', path). It returns the new options. Explain in a comment that `render` is passed in so this file does not depend on ComfyUI or on the file system, which keeps it easy to test."
+  },
+  {
+    "path": "src/test/pipeline.test.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 7000,
+    "instructions": "Add tests, keep the existing ones; never write a literal id or timestamp:\n1. chosenValue returns undefined before choosing and the option's value after chooseOption.\n2. generateConceptArtOptions rejects with /Choose a prompt first/ (assert.rejects) when no prompt is chosen.\n3. With a chosen prompt 'a knight', generateConceptArtOptions(p, 3, fakeRender) where fakeRender records each (prompt, seed) and returns 'img' + calls.length + '.png' produces 3 'conceptArt' options with values img1.png, img2.png, img3.png, calls render with prompt 'a knight' each time, and every seed is a number. Import the new functions. One-line comment per test."
+  },
+  {
+    "path": "package.json",
+    "instructions": "Add one setting next to brikstep.ollamaHost in contributes.configuration.properties, keep everything else:\n\"brikstep.comfyuiHost\": { \"type\": \"string\", \"default\": \"http://127.0.0.1:8188\", \"description\": \"Address of the ComfyUI server used to generate images (concept art).\" }\nJSON cannot contain comments; add none."
+  },
+  {
+    "path": "src/ui/pipelineHtml.ts",
+    "max_tokens": 11000,
+    "instructions": "Show concept art, keep everything else (still NO backticks and NO ${ inside the <script>; createElement and textContent only):\n1. Change the signature to `export function pipelineHtml(nonce: string, cspSource: string): string` and add `img-src ${cspSource};` to the Content-Security-Policy (this is outside the script, in the outer template). Comment that a webview may only show images from places the policy allows, and cspSource is the address VS Code uses for local files.\n2. When the current step is 'conceptArt', show a 'Generate concept art (4 images)' button that sends { command: 'pipelineGenerateConceptArt' }, disabled with the text 'Generating...' while state.busy. Above it show the chosen prompt from state.chosenPrompt in a <pre>, or 'Choose a prompt in the previous step first.' when it is empty (and disable the button).\n3. When rendering an option, if state.imageUris && state.imageUris[option.id] exists, show an <img> with that src (max-width: 100%, a 2px border that uses the accent color when the option is chosen) instead of the <pre>. Lay the options out in a two-column CSS grid when they are images.\n4. The step-is-not-available note now applies only to steps other than 'prompt' and 'conceptArt'."
+  },
+  {
+    "path": "src/extension.ts",
+    "context": ["src/ai/comfyui.ts", "src/pipeline/pipeline.ts"],
+    "max_tokens": 13000,
+    "instructions": "Connect pipeline step 2 to ComfyUI. Keep everything else and all comments; comment the new code for a beginner.\n1. Imports: ComfyClient, buildFluxWorkflow from './ai/comfyui'; chosenValue, generateConceptArtOptions from './pipeline/pipeline'; `import * as fs from 'fs'; import * as path from 'path';`.\n2. Module-level `let imageStorageDir: string | undefined;`. In activate, set it to path.join(context.globalStorageUri.fsPath, 'images'), and pass context.globalStorageUri to the EntityPipelineViewProvider constructor (`constructor(private readonly storageUri: vscode.Uri)`). Comment that globalStorageUri is a private folder VS Code gives each extension.\n3. In resolveWebviewView: set webviewView.webview.options = { enableScripts: true, localResourceRoots: [this.storageUri] } and html = pipelineHtml(getNonce(), webviewView.webview.cspSource). Comment that localResourceRoots lists the folders the view may load files from.\n4. In updatePipelineState, add to the posted message: chosenPrompt: selected ? chosenValue(selected, 'prompt') ?? '' : '', and imageUris: an object mapping each 'conceptArt' option id of the selected pipeline to pipelineView.webview.asWebviewUri(vscode.Uri.file(option.value)).toString(). Comment that a webview cannot open a file path directly, asWebviewUri turns it into an address it can load.\n5. New message case 'pipelineGenerateConceptArt': find the selected entity and pipeline; set pipelineBusy = true and updatePipelineState(); host = vscode.workspace.getConfiguration('brikstep').get<string>('comfyuiHost', 'http://127.0.0.1:8188'); const client = new ComfyClient(host); const dir = path.join(imageStorageDir!, entityId); fs.mkdirSync(dir, { recursive: true }); then await generateConceptArtOptions(pipeline, 4, async (prompt, seed) => { const id = await client.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep')); const [image] = await client.waitForImages(id); const data = await client.download(image); const file = path.join(dir, 'concept-' + Date.now() + '-' + seed + '.png'); fs.writeFileSync(file, data); return file; }). The existing finally block resets pipelineBusy."
+  }
+]

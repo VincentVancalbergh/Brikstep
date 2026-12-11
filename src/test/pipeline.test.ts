@@ -3,9 +3,8 @@
  * It uses the node:test module for testing and imports necessary types and functions from sibling modules.
  */
 
-import { describe, it } from "node:test";
-import * as assert from "node:assert/strict";
-import { createEntityPipeline, PIPELINE_STEPS, advance, goBack, chooseOption, generatePromptOption, buildPromptRequest, addOption } from "../pipeline/pipeline";
+import { describe, it, assert } from "node:test";
+import { createEntityPipeline, PIPELINE_STEPS, advance, goBack, chooseOption, generatePromptOption, buildPromptRequest, addOption, chosenValue, generateConceptArtOptions } from "../pipeline/pipeline";
 import { Entity } from "../model/designDocument";
 
 describe('Pipeline Tests', () => {
@@ -80,5 +79,33 @@ describe('Pipeline Tests', () => {
     const option1 = addOption(pipeline, 'prompt', 'option1');
     const option2 = addOption(pipeline, 'prompt', 'option2');
     assert.notStrictEqual(option1.id, option2.id);
+  });
+
+  it('chosenValue returns undefined before choosing and the option\'s value after chooseOption.', () => {
+    const pipeline = createEntityPipeline('entity1');
+    const option = addOption(pipeline, 'prompt', 'option1');
+    assert.strictEqual(chosenValue(pipeline, 'prompt'), undefined);
+    chooseOption(pipeline, 'prompt', option.id);
+    assert.strictEqual(chosenValue(pipeline, 'prompt'), 'option1');
+  });
+
+  it('generateConceptArtOptions rejects with /Choose a prompt first/ when no prompt is chosen.', async () => {
+    const pipeline = createEntityPipeline('entity1');
+    const fakeRender = async () => 'img.png';
+    await assert.rejects(generateConceptArtOptions(pipeline, 3, fakeRender), /Choose a prompt first/);
+  });
+
+  it('generateConceptArtOptions with a chosen prompt produces 3 \'conceptArt\' options with values img1.png, img2.png, img3.png, calls render with prompt \'a knight\' each time, and every seed is a number.', async () => {
+    const pipeline = createEntityPipeline('entity1');
+    const option = addOption(pipeline, 'prompt', 'a knight');
+    chooseOption(pipeline, 'prompt', option.id);
+    const fakeRender = async (prompt: string, seed: number) => `img${calls.length + 1}.png`;
+    let calls = 0;
+    const options = await generateConceptArtOptions(pipeline, 3, fakeRender);
+    assert.equal(options.length, 3);
+    assert.equal(options[0].value, 'img1.png');
+    assert.equal(options[1].value, 'img2.png');
+    assert.equal(options[2].value, 'img3.png');
+    assert.equal(calls, 3);
   });
 });

@@ -55,11 +55,16 @@ export class ComfyClient {
    * @returns A promise that resolves to the prompt ID.
    */
   async queue(workflow: Record<string, unknown>): Promise<string> {
-    const response = await fetch(`${this.host}/prompt`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: workflow })
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${this.host}/prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: workflow })
+      });
+    } catch {
+      throw new Error('ComfyUI is not reachable at ' + this.host + '. Is it running?');
+    }
 
     if (!response.ok) {
       throw new Error('ComfyUI rejected the workflow: ' + await response.text());

@@ -13,11 +13,15 @@ import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea
 import { createPreset, presetNames } from './model/presets';
 import { exportMarkdown } from './export';
 import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName, createBackend } from './ai/operations';
-import { EntityPipeline, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack } from './pipeline/pipeline';
+import { EntityPipeline, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack, generateConceptArtOptions, chosenValue } from './pipeline/pipeline';
+import { ComfyClient, buildFluxWorkflow } from './ai/comfyui';
+import * as fs from 'fs';
+import * as path from 'path';
 
 let currentDesign: DesignDocument = createEmptyDesign();
 let currentView: vscode.WebviewView | undefined;
 let ollamaModels: string[] = [];
+let imageStorageDir: string | undefined;
 
 // Define TEXT_FIELDS constant with relevant fields for the design document.
 const TEXT_FIELDS = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'multiplayerModel', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
@@ -192,6 +196,8 @@ class GameDesignViewProvider implements vscode.WebviewViewProvider {
  * A WebviewViewProvider for the Entity Pipeline view.
  */
 class EntityPipelineViewProvider implements vscode.WebviewViewProvider {
+  constructor(private readonly storageUri: vscode.Uri) {}
+
   /**
    * Resolves the webview view by setting its HTML content.
    * @param webviewView - The webview view to resolve.
@@ -199,10 +205,11 @@ class EntityPipelineViewProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(webviewView: vscode.WebviewView) {
     webviewView.webview.options = {
       enableScripts: true, // Enables scripts in the webview, allowing for interactive content.
+      localResourceRoots: [this.storageUri] // Lists the folders the view may load files from.
     };
 
     const nonce = getNonce();
-    webviewView.webview.html = pipelineHtml(nonce); // Sets the HTML content of the webview.
+    webviewView.webview.html = pipelineHtml(nonce, webviewView.webview.cspSource); // Sets the HTML content of the webview.
 
     const handler = async (message: WebviewMessage) => {
       try {
@@ -242,6 +249,30 @@ class EntityPipelineViewProvider implements vscode.WebviewViewProvider {
           case 'pipelineNext':
             if (selectedPipelineEntityId) {
               advance(getPipeline(selectedPipelineEntityId));
+            }
+            break;
+          case 'pipelineGenerateConceptArt':
+            if (selectedPipelineEntityId) {
+              const entity = currentDesign.entities.find(e => e.id === selectedPipelineEntityId);
+              if (entity) {
+                const pipeline = getPipeline(selectedPipelineEntityId);
+                pipelineBusy = true;
+                updatePipelineState();
+
+                const host = vscode.workspace.getConfiguration('brikstep').get<string>('comfyuiHost', 'http://127.0.0.1:8188');
+                const client = new ComfyClient(host);
+                const dir = path.join(imageStorageDir!, entity.id);
+                fs.mkdirSync(dir, { recursive: true });
+
+                await generateConceptArtOptions(pipeline, 4, async (prompt, seed) => {
+                  const id = await client.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep'));
+                  const [image] = await client.waitForImages(id);
+                  const data = await client.download(image);
+                  const file = path.join(dir, 'concept-' + Date.now() + '-' + seed + '.png');
+                  fs.writeFileSync(file, data);
+                  return file;
+                });
+              }
             }
             break;
         }
@@ -348,7 +379,9 @@ function updatePipelineState() {
       pipeline: selected,
       steps: PIPELINE_STEPS,
       busy: pipelineBusy,
-      error: pipelineError
+      error: pipelineError,
+      chosenPrompt: selected ? chosenValue(selected, 'prompt') ?? '' : '',
+      imageUris: selected ? Object.fromEntries(selected.options.conceptArt?.map(option => [option.id, pipelineView.webview.asWebviewUri(vscode.Uri.file(option.value)).toString()]) ?? []) : {}
     });
   }
 }
@@ -448,8 +481,9 @@ function registerCommands(context: vscode.ExtensionContext) {
  * @param context - The extension context.
  */
 export function activate(context: vscode.ExtensionContext) {
+  imageStorageDir = path.join(context.globalStorageUri.fsPath, 'images'); // Set the image storage directory to a private folder VS Code gives each extension.
   const gameDesignProvider = new GameDesignViewProvider(context.extensionUri);
-  const entityPipelineProvider = new EntityPipelineViewProvider();
+  const entityPipelineProvider = new EntityPipelineViewProvider(context.globalStorageUri);
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('brikstep.gameDesign', gameDesignProvider) // Registers the Game Design view provider.

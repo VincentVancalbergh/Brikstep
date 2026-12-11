@@ -6,14 +6,14 @@
  * Elements are created using document.createElement to prevent XSS vulnerabilities.
  */
 
-export function pipelineHtml(nonce: string): string {
+export function pipelineHtml(nonce: string, cspSource: string): string {
   return `
     <!DOCTYPE html>
     <html lang="en">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src ${cspSource};">
         <title>Brikstep 3D Entity Pipeline</title>
         <style>
             body {
@@ -82,6 +82,22 @@ export function pipelineHtml(nonce: string): string {
                 color: var(--vscode-errorForeground);
                 margin-top: 10px;
             }
+            .concept-art-grid {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 10px;
+            }
+            .concept-art-option {
+                position: relative;
+                border: 2px solid transparent;
+            }
+            .concept-art-option.chosen {
+                border-color: var(--vscode-accent-color);
+            }
+            .concept-art-option img {
+                max-width: 100%;
+                border: none;
+            }
         </style>
     </head>
     <body>
@@ -107,7 +123,7 @@ export function pipelineHtml(nonce: string): string {
                 </div>
 
                 <!-- Options -->
-                <ul id="options"></ul>
+                <ul id="options" class="concept-art-grid"></ul>
 
                 <!-- Navigation -->
                 <div class="form-group">
@@ -133,7 +149,9 @@ export function pipelineHtml(nonce: string): string {
                 pipeline: null,
                 steps: [],
                 busy: false,
-                error: null
+                error: null,
+                chosenPrompt: '',
+                imageUris: {}
             };
 
             // Wire static inputs
@@ -199,6 +217,19 @@ export function pipelineHtml(nonce: string): string {
                         vscode.postMessage({ command: 'pipelineGeneratePrompt' });
                     });
                     stepActions.appendChild(generateButton);
+                } else if (step.id === 'conceptArt') {
+                    const generateConceptArtButton = document.createElement('button');
+                    generateConceptArtButton.textContent = busy ? 'Generating...' : 'Generate concept art (4 images)';
+                    generateConceptArtButton.disabled = busy || state.chosenPrompt === '';
+                    generateConceptArtButton.addEventListener('click', () => {
+                        vscode.postMessage({ command: 'pipelineGenerateConceptArt' });
+                    });
+                    stepActions.appendChild(generateConceptArtButton);
+
+                    const chosenPromptPre = document.createElement('pre');
+                    chosenPromptPre.textContent = state.chosenPrompt || 'Choose a prompt in the previous step first.';
+                    chosenPromptPre.style.marginTop = '10px';
+                    stepActions.appendChild(chosenPromptPre);
                 } else {
                     const note = document.createElement('p');
                     note.textContent = 'This step is not available yet.';
@@ -212,18 +243,25 @@ export function pipelineHtml(nonce: string): string {
                 optionsContainer.innerHTML = '';
                 options.forEach(option => {
                     const li = document.createElement('li');
-                    const pre = document.createElement('pre');
-                    pre.style.whiteSpace = 'pre-wrap';
-                    pre.textContent = option.value;
-                    li.appendChild(pre);
+                    li.classList.add('concept-art-option');
+                    if (state.imageUris && state.imageUris[option.id]) {
+                        const img = document.createElement('img');
+                        img.src = state.imageUris[option.id];
+                        img.style.maxWidth = '100%';
+                        img.style.border = 'none';
+                        li.appendChild(img);
+                    } else {
+                        const pre = document.createElement('pre');
+                        pre.style.whiteSpace = 'pre-wrap';
+                        pre.textContent = option.value;
+                        li.appendChild(pre);
+                    }
 
-                    const chooseButton = document.createElement('button');
-                    chooseButton.textContent = chosenOptionId === option.id ? 'Chosen' : 'Choose';
-                    chooseButton.disabled = chosenOptionId === option.id;
-                    chooseButton.addEventListener('click', () => {
-                        vscode.postMessage({ command: 'pipelineChoose', optionId: option.id });
-                    });
-                    li.appendChild(chooseButton);
+                    if (state.imageUris && state.imageUris[option.id]) {
+                        li.style.display = 'flex';
+                        li.style.flexDirection = 'column';
+                        li.style.alignItems = 'center';
+                    }
 
                     if (chosenOptionId === option.id) {
                         li.classList.add('chosen');
