@@ -1,0 +1,15 @@
+{
+  // F5 starts a second VS Code window (the "Extension Development Host") with Brikstep loaded.
+  // The extension is compiled first by the "npm: build" task in tasks.json.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Brikstep",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "npm: build"
+    }
+  ]
+}

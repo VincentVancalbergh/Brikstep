@@ -1,0 +1,14 @@
+{
+  // Compiles the TypeScript in src/ to JavaScript in out/ (runs "npm run build").
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "build",
+      "label": "npm: build",
+      "problemMatcher": "$tsc",
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "silent" }
+    }
+  ]
+}
