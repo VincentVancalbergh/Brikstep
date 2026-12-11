@@ -1,0 +1,13 @@
+[
+  {
+    "path": "src/ai/comfyui.ts",
+    "max_tokens": 9000,
+    "instructions": "Two compile fixes, keep everything else and all comments:\n1. Delete `import { fetch } from 'node-fetch';`. node-fetch is not installed; Node 18+ and VS Code have a built-in global fetch, which the rest of the project uses.\n2. `host` is declared twice: once as a class field `private host: string;` and again by `constructor(private host = ...)`. Delete the separate field declaration line and keep the constructor parameter property. Add a short comment that writing `private` in front of a constructor parameter creates the field automatically."
+  },
+  {
+    "path": "src/test/comfyui.test.ts",
+    "context": ["src/ai/comfyui.ts"],
+    "max_tokens": 7000,
+    "instructions": "Syntax fix, keep everything else and all comments: two `outputs` lines (around lines 76 and 134) are each missing one closing brace, which breaks the whole file. Each must read exactly:\n`outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }`\n(outputs object, then node '7' object, then the images array: three opening braces at the object level and three closing). Check every object literal in the file for balanced braces and brackets."
+  }
+]

@@ -72,7 +72,7 @@ describe('ComfyClient', () => {
         json: async () => ({
           abc: {
             status: { status_str: 'success' },
-            outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] }
+            outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
           }
         })
       };
@@ -130,7 +130,7 @@ describe('generateImages', () => {
       json: async () => ({
         abc: {
           status: { status_str: 'success' },
-          outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] }
+          outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
         }
       })
     };

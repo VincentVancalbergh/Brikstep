@@ -237,3 +237,11 @@
 17:09:50   tokens=1445 seconds=175  (C:/Apps/Brikstep\qwen-history\round33\02-src_test_comfyui.test.ts.response.md)
 17:09:50   wrote src/test/comfyui.test.ts
 17:09:50 all jobs done
+17:10:17 round folder: C:/Apps/Brikstep\qwen-history\round34
+17:10:17 job: src/ai/comfyui.ts
+17:13:26   tokens=1581 seconds=187  (C:/Apps/Brikstep\qwen-history\round34\01-src_ai_comfyui.ts.response.md)
+17:13:26   wrote src/ai/comfyui.ts
+17:13:26 job: src/test/comfyui.test.ts
+17:16:40   tokens=1447 seconds=192  (C:/Apps/Brikstep\qwen-history\round34\02-src_test_comfyui.test.ts.response.md)
+17:16:40   wrote src/test/comfyui.test.ts
+17:16:40 all jobs done
