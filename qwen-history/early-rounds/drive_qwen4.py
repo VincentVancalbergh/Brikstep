@@ -2,9 +2,10 @@
 
 Reuses the prompt and test helpers from drive_qwen3 (imported; its main() is not run).
 """
+import os
 import sys
 
-sys.path.insert(0, "C:/Users/Vincent/AppData/Local/Temp/claude/s/624169267489/scratchpad")
+sys.path.insert(0, os.environ["TEMP"].replace("\\", "/") + "/claude/s/624169267489/scratchpad")
 import drive_qwen3 as d  # noqa: E402
 
 RULES = """

@@ -13,7 +13,7 @@ import urllib.request
 REPO = "C:/Apps/Brikstep"
 OLLAMA = "http://127.0.0.1:11434/api/generate"
 MODEL = "qwen2.5-coder:14b"
-LOG = open("C:/Users/Vincent/AppData/Local/Temp/claude/s/624169267489/scratchpad/drive.log", "a", encoding="utf-8")
+LOG = open(os.environ["TEMP"].replace("\\", "/") + "/claude/s/624169267489/scratchpad/drive.log", "a", encoding="utf-8")
 
 
 def log(msg):

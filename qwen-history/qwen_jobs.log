@@ -128,9 +128,9 @@
 10:24:02   wrote src/extension.ts
 10:24:02 all jobs done
 10:25:00 job: src/ui/panelHtml.ts
-10:29:47 round folder: C:/Users/Vincent/AppData/Local/Temp/claude/s/624169267489/scratchpad\rounds\round20
+10:29:47 round folder: %TEMP%/claude/s/624169267489/scratchpad\rounds\round20
 10:29:47 job: src/ui/panelHtml.ts
-10:44:26   tokens=4303 seconds=878  (C:/Users/Vincent/AppData/Local/Temp/claude/s/624169267489/scratchpad\rounds\round20\01-src_ui_panelHtml.ts.response.md)
+10:44:26   tokens=4303 seconds=878  (%TEMP%/claude/s/624169267489/scratchpad\rounds\round20\01-src_ui_panelHtml.ts.response.md)
 10:44:26   wrote src/ui/panelHtml.ts
 10:44:26 all jobs done
 10:45:24 round folder: C:/Apps/Brikstep\qwen-history\round21
@@ -253,3 +253,20 @@
 17:25:01   tokens=1517 seconds=263  (C:/Apps/Brikstep\qwen-history\round35\02-src_test_comfyui.test.ts.response.md)
 17:25:01   wrote src/test/comfyui.test.ts
 17:25:01 all jobs done
+17:26:43 round folder: C:/Apps/Brikstep\qwen-history\round36
+17:26:43 job: src/ai/comfyui.ts
+17:30:17   tokens=1703 seconds=212  (C:/Apps/Brikstep\qwen-history\round36\01-src_ai_comfyui.ts.response.md)
+17:30:17   wrote src/ai/comfyui.ts
+17:30:17 job: src/pipeline/pipeline.ts
+17:35:07   tokens=2245 seconds=288  (C:/Apps/Brikstep\qwen-history\round36\02-src_pipeline_pipeline.ts.response.md)
+17:35:07   wrote src/pipeline/pipeline.ts
+17:35:07 job: src/test/pipeline.test.ts
+17:38:14   tokens=1346 seconds=185  (C:/Apps/Brikstep\qwen-history\round36\03-src_test_pipeline.test.ts.response.md)
+17:38:14   wrote src/test/pipeline.test.ts
+17:38:14 job: package.json
+17:39:38   tokens=735 seconds=84  (C:/Apps/Brikstep\qwen-history\round36\04-package.json.response.md)
+17:39:38   wrote package.json
+17:39:38 job: src/ui/pipelineHtml.ts
+17:45:05   tokens=2432 seconds=325  (C:/Apps/Brikstep\qwen-history\round36\05-src_ui_pipelineHtml.ts.response.md)
+17:45:05   wrote src/ui/pipelineHtml.ts
+17:45:05 job: src/extension.ts

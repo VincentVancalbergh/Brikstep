@@ -14,7 +14,7 @@ REPO = "C:/Apps/Brikstep"
 OLLAMA = "http://127.0.0.1:11434/api/generate"
 MODEL = "qwen2.5-coder:14b"
 MAX_FIX_ROUNDS = 3
-LOG_PATH = "C:/Users/Vincent/AppData/Local/Temp/claude/s/624169267489/scratchpad/drive2.log"
+LOG_PATH = os.environ["TEMP"].replace("\\", "/") + "/claude/s/624169267489/scratchpad/drive2.log"
 LOG = open(LOG_PATH, "a", encoding="utf-8")
 
 
