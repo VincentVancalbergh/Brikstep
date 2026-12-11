@@ -30,6 +30,7 @@
 3. **AI Model Selection**: The user will be able to select AI models for different operations, with support for both local and hosted models.
    - **Why**: This flexibility allows users to choose the best model for their needs and hardware capabilities.
    - **Maker Check**: Verify that the AI model selection logic is correctly implemented and that it can interact with both local and hosted models.
+   - **Maker Response**: This will be tested with ollama, ComfyUI, Claude CLI and Copilot CLI.
 
 4. **File Structure**: The project will follow a standard TypeScript project structure, with `src` for source code, `out` for compiled code, and `test` for test files.
    - **Why**: This structure is common for TypeScript projects and makes it easy to manage and build the project.
@@ -41,8 +42,26 @@
 
 ## Open questions for the maker
 
-1. **UI Library**: Should we use React or another library for building the UI components?
+1. **UI Library**: Should we use React or another library for building the UI components? 
+  - **Maker Response**: React adds dependencies and build complexity, use VS Code webviews with plain TypeScript/HTML/CSS. Introduce React or Preact only if component complexity, form synchronization, or 3D pipeline state becomes difficult to maintain.
 2. **State Management**: How should we manage the state of the application, especially for the Game Design UI and 3D Entity pipeline?
+  - **Maker Response**: The Game Design Document is the single source of truth. The screens are just editors for certain aspects of it. This requires that the GDD is structured in a parseable way. These sections should be described. This way a manual edit is still possible.
 3. **Error Handling**: How should we handle errors in the AI model interactions and file operations?
+  - **Maker Response**: Use explicit typed errors and a consistent user-facing reporting path.
+    - Validate file JSON, schema versions, entity relationships, model responses, and network responses.
+    - Return friendly, actionable messages through VS Code notifications and webview inline status; log technical details through a dedicated output channel.
+    - Never silently replace a failed AI response or corrupt a design document.
+    - Reason: AI services and file operations fail in different ways, so callers need both a visible result and enough context to retry or change configuration.
 4. **Performance Optimization**: How should we optimize the performance of the application, especially when dealing with large files and complex operations?
+  - **Maker Response**: Process data incrementally, cache derived results, and keep AI work off the UI thread.
+    - Validate and update only the affected entities, levels, or areas.
+    - Use paginated or queued batch processing for model generations.
+    - Persist completed work after each batch instead of waiting for an entire overnight run.
+    - Cancel or suspend work when VRAM use or system load becomes unsafe.
+    - Reason: These operations are I/O- or GPU-bound, can become large, and must not freeze the VS Code UI or lose completed results.
 5. **User Feedback**: How should we provide feedback to the user during long-running operations, such as AI model generation and file processing?
+  - **Maker Response**: Use staged progress with a cancellable operation, while keeping the document usable.
+    - Show operation name, current stage, completed/total items, elapsed time, and an estimated/indeterminate status.
+    - Display generation previews and retry or accept controls as results arrive.
+    - Preserve partial results and confirm before discarding them.
+    - Reason: Long-running AI and file operations need visible, truthful progress; the maker must remain in control and be able to stop or continue.
