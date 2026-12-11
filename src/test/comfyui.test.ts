@@ -12,7 +12,12 @@ let originalFetch: typeof fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
-  globalThis.fetch = jest.fn() as unknown as typeof fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    return {
+      ok: true,
+      json: async () => ({})
+    };
+  }) as unknown as typeof fetch;
 });
 
 afterEach(() => {
@@ -21,13 +26,13 @@ afterEach(() => {
 
 describe('buildFluxWorkflow', () => {
   it('should build a workflow with the correct prompt, seed, width, height, and model', () => {
-    const workflow = buildFluxWorkflow('a knight', 7);
-    assert.strictEqual(workflow['2'].inputs.text, 'a knight');
-    assert.strictEqual(workflow['5'].inputs.seed, 7);
-    assert.strictEqual(workflow['5'].inputs.steps, 4);
-    assert.strictEqual(workflow['4'].inputs.width, 768);
-    assert.strictEqual(workflow['4'].inputs.height, 1024);
-    assert.strictEqual(workflow['1'].inputs.ckpt_name, 'flux1-schnell-fp8.safetensors');
+    const wf = buildFluxWorkflow('a knight', 7) as Record<string, { inputs: Record<string, unknown> }>;
+    assert.strictEqual(wf['2'].inputs.text, 'a knight');
+    assert.strictEqual(wf['5'].inputs.seed, 7);
+    assert.strictEqual(wf['5'].inputs.steps, 4);
+    assert.strictEqual(wf['4'].inputs.width, 768);
+    assert.strictEqual(wf['4'].inputs.height, 1024);
+    assert.strictEqual(wf['1'].inputs.ckpt_name, 'flux1-schnell-fp8.safetensors');
   });
 });
 
@@ -35,74 +40,75 @@ describe('ComfyClient', () => {
   describe('queue', () => {
     it('should post to the correct URL and return the prompt_id', async () => {
       const client = new ComfyClient('http://h:1/');
-      const workflow = buildFluxWorkflow('a knight', 7);
+      const wf = buildFluxWorkflow('a knight', 7) as Record<string, { inputs: Record<string, unknown> }>;
       const mockResponse = { ok: true, json: async () => ({ prompt_id: 'abc' }) };
-      (globalThis.fetch as jest.Mock).mockResolvedValue(mockResponse);
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        assert.strictEqual(url, 'http://h:1/prompt');
+        assert.deepStrictEqual(init, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: wf })
+        });
+        return mockResponse;
+      }) as unknown as typeof fetch;
 
-      const promptId = await client.queue(workflow);
+      const promptId = await client.queue(wf);
       assert.strictEqual(promptId, 'abc');
-      assert.deepStrictEqual((globalThis.fetch as jest.Mock).mock.calls[0][0], 'http://h:1/prompt');
-      assert.deepStrictEqual((globalThis.fetch as jest.Mock).mock.calls[0][1], {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: workflow })
-      });
     });
 
     it('should reject with /not reachable/ when fetch rejects', async () => {
       const client = new ComfyClient('http://h:1/');
-      const workflow = buildFluxWorkflow('a knight', 7);
-      (globalThis.fetch as jest.Mock).mockRejectedValue(new Error('Network error'));
+      const wf = buildFluxWorkflow('a knight', 7) as Record<string, { inputs: Record<string, unknown> }>;
+      globalThis.fetch = (async () => {
+        throw new Error('Network error');
+      }) as unknown as typeof fetch;
 
-      try {
-        await client.queue(workflow);
-        assert.fail('Expected to throw');
-      } catch (error) {
-        assert.match(error.message, /not reachable/);
-      }
+      await assert.rejects(client.queue(wf), /not reachable/);
     });
   });
 
   describe('waitForImages', () => {
     it('should return the images once history has outputs', async () => {
       const client = new ComfyClient('http://h:1/');
-      const mockFirstResponse = { ok: true, json: async () => ({}) };
-      const mockSecondResponse = {
-        ok: true,
-        json: async () => ({
-          abc: {
-            status: { status_str: 'success' },
-            outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
-          }
-        })
-      };
-      (globalThis.fetch as jest.Mock).mockResolvedValueOnce(mockFirstResponse).mockResolvedValueOnce(mockSecondResponse);
+      let callCount = 0;
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        callCount++;
+        if (callCount === 1) {
+          return { ok: true, json: async () => ({}) };
+        } else {
+          return {
+            ok: true,
+            json: async () => ({
+              abc: {
+                status: { status_str: 'success' },
+                outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
+              }
+            })
+          };
+        }
+      }) as unknown as typeof fetch;
 
       const images = await client.waitForImages('abc', 5000, 1);
       assert.strictEqual(images.length, 1);
       assert.strictEqual(images[0].filename, 'f.png');
-      assert.strictEqual((globalThis.fetch as jest.Mock).mock.calls.length, 2);
+      assert.strictEqual(callCount, 2);
     });
 
     it('should reject with /failed/ when history reports status_str "error"', async () => {
       const client = new ComfyClient('http://h:1/');
-      const mockResponse = {
-        ok: true,
-        json: async () => ({
-          abc: {
-            status: { status_str: 'error' },
-            outputs: {}
-          }
-        })
-      };
-      (globalThis.fetch as jest.Mock).mockResolvedValue(mockResponse);
+      globalThis.fetch = (async () => {
+        return {
+          ok: true,
+          json: async () => ({
+            abc: {
+              status: { status_str: 'error' },
+              outputs: {}
+            }
+          })
+        };
+      }) as unknown as typeof fetch;
 
-      try {
-        await client.waitForImages('abc', 5000, 1);
-        assert.fail('Expected to throw');
-      } catch (error) {
-        assert.match(error.message, /failed/);
-      }
+      await assert.rejects(client.waitForImages('abc', 5000, 1), /failed/);
     });
   });
 
@@ -111,11 +117,13 @@ describe('ComfyClient', () => {
       const client = new ComfyClient('http://h:1/');
       const imageRef = { filename: 'f.png', subfolder: '', type: 'output' };
       const mockResponse = { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
-      (globalThis.fetch as jest.Mock).mockResolvedValue(mockResponse);
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        assert.match(url, /\/view\?filename=f\.png&subfolder=&type=output/);
+        return mockResponse;
+      }) as unknown as typeof fetch;
 
       const image = await client.download(imageRef);
       assert.deepStrictEqual(image, Buffer.from([1, 2, 3]));
-      assert.deepStrictEqual((globalThis.fetch as jest.Mock).mock.calls[0][0], 'http://h:1/view?filename=f.png&subfolder=&type=output');
     });
   });
 });
@@ -123,23 +131,30 @@ describe('ComfyClient', () => {
 describe('generateImages', () => {
   it('should queue workflows and download images', async () => {
     const client = new ComfyClient('http://h:1/');
-    const workflows = [buildFluxWorkflow('a knight', 7)];
-    const mockQueueResponse = { ok: true, json: async () => ({ prompt_id: 'abc' }) };
-    const mockWaitForImagesResponse = {
-      ok: true,
-      json: async () => ({
-        abc: {
-          status: { status_str: 'success' },
-          outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
-        }
-      })
-    };
-    const mockDownloadResponse = { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
-    (globalThis.fetch as jest.Mock).mockResolvedValueOnce(mockQueueResponse).mockResolvedValueOnce(mockWaitForImagesResponse).mockResolvedValueOnce(mockDownloadResponse);
+    const workflows = [buildFluxWorkflow('a knight', 7) as Record<string, { inputs: Record<string, unknown> }>] as Record<string, unknown>[];
+    let callCount = 0;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      callCount++;
+      if (callCount === 1) {
+        return { ok: true, json: async () => ({ prompt_id: 'abc' }) };
+      } else if (callCount === 2) {
+        return {
+          ok: true,
+          json: async () => ({
+            abc: {
+              status: { status_str: 'success' },
+              outputs: { '7': { images: [{ filename: 'f.png', subfolder: '', type: 'output' }] } }
+            }
+          })
+        };
+      } else {
+        return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+      }
+    }) as unknown as typeof fetch;
 
     const images = await generateImages(client, workflows);
     assert.strictEqual(images.length, 1);
     assert.deepStrictEqual(images[0], Buffer.from([1, 2, 3]));
-    assert.strictEqual((globalThis.fetch as jest.Mock).mock.calls.length, 3);
+    assert.strictEqual(callCount, 3);
   });
 });

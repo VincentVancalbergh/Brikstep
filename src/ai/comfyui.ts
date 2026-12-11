@@ -65,7 +65,8 @@ export class ComfyClient {
       throw new Error('ComfyUI rejected the workflow: ' + await response.text());
     }
 
-    const data = await response.json();
+    // Fix 1: Cast the response to the expected shape
+    const data = (await response.json()) as { prompt_id: string };
     return data.prompt_id;
   }
 
@@ -79,22 +80,28 @@ export class ComfyClient {
   async waitForImages(promptId: string, timeoutMs = 600000, pollMs = 2000): Promise<ComfyImageRef[]> {
     const startTime = Date.now();
 
+    // Fix 2: Define the shape of the history response
+    interface ComfyHistoryEntry { status?: { status_str?: string }; outputs?: Record<string, { images?: ComfyImageRef[] }>; }
     while (Date.now() - startTime < timeoutMs) {
       const response = await fetch(`${this.host}/history/${promptId}`);
-      const history = await response.json();
+      const history = (await response.json()) as Record<string, ComfyHistoryEntry>;
+      const entry = history[promptId];
 
-      if (history[promptId] && history[promptId].outputs) {
+      // Fix 3: Check for an error status first
+      if (entry?.status?.status_str === 'error') {
+        throw new Error('ComfyUI failed to generate the image');
+      }
+
+      if (entry?.outputs) {
         const images: ComfyImageRef[] = [];
-        for (const output of history[promptId].outputs) {
+        for (const output of Object.values(entry.outputs)) {
           if (output.images) {
             images.push(...output.images);
           }
         }
-        return images;
-      }
-
-      if (history[promptId] && history[promptId].status && history[promptId].status.status_str === 'error') {
-        throw new Error('ComfyUI failed to generate the image');
+        if (images.length > 0) {
+          return images;
+        }
       }
 
       await new Promise(resolve => setTimeout(resolve, pollMs));
