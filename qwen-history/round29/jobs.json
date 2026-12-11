@@ -1,0 +1,8 @@
+[
+  {
+    "path": "src/test/pipeline.test.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 6000,
+    "instructions": "Three tests hard-code option ids and timestamps such as 'prompt-1678901234567' and '2023-03-15T12:34:56.789Z'. Real ids and createdAt values depend on the current time, so these tests can never pass. Never write a literal id or timestamp in this file. Fix, keep everything else and the comments:\n1. advance test: `const option = addOption(pipeline, 'prompt', 'option1');` then chooseOption(pipeline, 'prompt', option.id).\n2. goBack test: after goBack, check `pipeline.options.conceptArt?.length === 1` and `pipeline.options.conceptArt?.[0].value === 'option1'` with assert.equal, instead of deepStrictEqual against a literal object.\n3. generatePromptOption test: use the option it returns: `const option = await generatePromptOption(...)`; assert.equal(option.value, 'a knight in armor'); assert.equal(pipeline.options.prompt?.length, 1); assert.equal(pipeline.options.prompt?.[0].id, option.id). Also assert the request ends with 'Reply with the prompt only, without any explanation.'"
+  }
+]

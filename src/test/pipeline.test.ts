@@ -24,9 +24,9 @@ describe('Pipeline Tests', () => {
 
   it('advance throws when the current step has options but none is chosen; after chooseOption it moves to \'conceptArt\'.', () => {
     const pipeline = createEntityPipeline('entity1');
-    addOption(pipeline, 'prompt', 'option1');
+    const option = addOption(pipeline, 'prompt', 'option1');
     assert.throws(() => advance(pipeline), /Choose an option/);
-    chooseOption(pipeline, 'prompt', 'prompt-1678901234567');
+    chooseOption(pipeline, 'prompt', option.id);
     advance(pipeline);
     assert.strictEqual(pipeline.currentStep, 'conceptArt');
   });
@@ -44,7 +44,8 @@ describe('Pipeline Tests', () => {
     addOption(pipeline, 'conceptArt', 'option1');
     goBack(pipeline);
     assert.strictEqual(pipeline.currentStep, 'prompt');
-    assert.deepStrictEqual(pipeline.options.conceptArt, [{ id: 'conceptArt-1678901234567', value: 'option1', createdAt: '2023-03-15T12:34:56.789Z' }]);
+    assert.equal(pipeline.options.conceptArt?.length, 1);
+    assert.equal(pipeline.options.conceptArt?.[0].value, 'option1');
   });
 
   it('chooseOption with an unknown id throws.', () => {
@@ -64,11 +65,14 @@ describe('Pipeline Tests', () => {
       mechanics: { health: 100, speed: 20 }
     };
     const fakeBackend = { generate: async () => '  a knight in armor  ' };
-    await generatePromptOption(pipeline, entity, 'GameName', fakeBackend);
-    assert.deepStrictEqual(pipeline.options.prompt, [{ id: 'prompt-1678901234567', value: 'a knight in armor', createdAt: '2023-03-15T12:34:56.789Z' }]);
+    const option = await generatePromptOption(pipeline, entity, 'GameName', fakeBackend);
+    assert.equal(option.value, 'a knight in armor');
+    assert.equal(pipeline.options.prompt?.length, 1);
+    assert.equal(pipeline.options.prompt?.[0].id, option.id);
     const promptRequest = buildPromptRequest(entity, 'GameName');
     assert.match(promptRequest, /Name: Knight/);
     assert.match(promptRequest, /Description: A brave knight in armor./);
+    assert.match(promptRequest, /Reply with the prompt only, without any explanation./);
   });
 
   it('addOption returns different ids for two consecutive calls on the same step.', () => {
