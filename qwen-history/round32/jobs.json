@@ -1,0 +1,8 @@
+[
+  {
+    "path": "src/extension.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 12000,
+    "instructions": "One bug, keep everything else and all comments. updatePipelineState falls back to the first entity when nothing is selected, but only in a local variable, so selectedPipelineEntityId stays undefined. The view then shows the first entity as selected while 'Generate prompt', 'Choose', 'Back' and 'Next' do nothing (every case checks selectedPipelineEntityId). This always happens when the design has one entity, because the dropdown never fires a change event.\nFix: in updatePipelineState, after working out the fallback, store it: `selectedPipelineEntityId = selectedEntityId;`. Add a comment explaining that the view and the extension must agree on which entity is selected, otherwise the buttons act on nothing."
+  }
+]

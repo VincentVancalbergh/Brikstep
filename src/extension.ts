@@ -336,6 +336,9 @@ function updatePipelineState() {
       selectedEntityId = currentDesign.entities.length > 0 ? currentDesign.entities[0].id : undefined;
     }
 
+    // Ensure the view and the extension agree on which entity is selected
+    selectedPipelineEntityId = selectedEntityId;
+
     const selected = selectedEntityId ? getPipeline(selectedEntityId) : null;
 
     pipelineView.webview.postMessage({
