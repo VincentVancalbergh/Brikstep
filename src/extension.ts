@@ -12,7 +12,8 @@ import { loadDesignFile, saveDesignFile } from './storage';
 import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity } from './model/designDocument';
 import { createPreset, presetNames } from './model/presets';
 import { exportMarkdown } from './export';
-import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName, createBackend, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack } from './pipeline/pipeline';
+import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName, createBackend } from './ai/operations';
+import { EntityPipeline, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack } from './pipeline/pipeline';
 
 let currentDesign: DesignDocument = createEmptyDesign();
 let currentView: vscode.WebviewView | undefined;

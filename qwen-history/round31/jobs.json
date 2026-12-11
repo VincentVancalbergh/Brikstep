@@ -1,0 +1,8 @@
+[
+  {
+    "path": "src/extension.ts",
+    "context": ["src/pipeline/pipeline.ts", "src/ai/operations.ts"],
+    "max_tokens": 12000,
+    "instructions": "One fix, keep everything else and all comments: line 15 imports everything from './pipeline/pipeline', but most of those names live in './ai/operations'. Split it into two imports:\n`import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName, createBackend } from './ai/operations';`\n`import { EntityPipeline, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack } from './pipeline/pipeline';`\nEntityPipeline is used as the return type of getPipeline and was not imported."
+  }
+]
