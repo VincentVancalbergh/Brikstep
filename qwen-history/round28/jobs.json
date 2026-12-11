@@ -1,0 +1,14 @@
+[
+  {
+    "path": "src/pipeline/pipeline.ts",
+    "context": ["src/ai/operations.ts", "src/model/designDocument.ts"],
+    "max_tokens": 8000,
+    "instructions": "Four fixes, keep everything else and the comments:\n1. Missing imports: add `import { Entity } from '../model/designDocument';` and `import { Backend } from '../ai/operations';` at the top.\n2. advance checks the wrong step. It must check the CURRENT step before moving: if p.options[p.currentStep] has at least one option and p.chosen[p.currentStep] is not set, throw Error('Choose an option before continuing'). Do not check the next step at all.\n3. Option ids can collide: two options created in the same millisecond get the same id. Add a module-level `let optionCounter = 0;` and build the id as step + '-' + Date.now() + '-' + (++optionCounter). Comment why the counter is needed.\n4. buildPromptRequest must end with the line 'Reply with the prompt only, without any explanation.' so the model does not add chatter around it."
+  },
+  {
+    "path": "src/test/pipeline.test.ts",
+    "context": ["src/pipeline/pipeline.ts"],
+    "max_tokens": 6000,
+    "instructions": "Fixes, keep everything else and the comments:\n1. addOption is used but not imported: add it to the import from '../pipeline/pipeline'. Remove unused imports (beforeEach, afterEach) if they are not used.\n2. Make sure the advance test does exactly this: addOption(p, 'prompt', 'x'); assert.throws(() => advance(p), /Choose an option/); chooseOption(p, 'prompt', <that option's id>); advance(p); assert.equal(p.currentStep, 'conceptArt').\n3. Add a test: two addOption calls in a row on the same step return different ids."
+  }
+]

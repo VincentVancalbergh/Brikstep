@@ -3,20 +3,12 @@
  * It uses the node:test module for testing and imports necessary types and functions from sibling modules.
  */
 
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it } from "node:test";
 import * as assert from "node:assert/strict";
-import { createEntityPipeline, PIPELINE_STEPS, advance, goBack, chooseOption, generatePromptOption, buildPromptRequest } from "../pipeline/pipeline";
+import { createEntityPipeline, PIPELINE_STEPS, advance, goBack, chooseOption, generatePromptOption, buildPromptRequest, addOption } from "../pipeline/pipeline";
 import { Entity } from "../model/designDocument";
 
 describe('Pipeline Tests', () => {
-  beforeEach(() => {
-    // Setup any necessary state before each test
-  });
-
-  afterEach(() => {
-    // Clean up any state after each test
-  });
-
   it('PIPELINE_STEPS has 9 steps, starting with \'prompt\' and ending with \'refinement\'.', () => {
     assert.strictEqual(PIPELINE_STEPS.length, 9);
     assert.strictEqual(PIPELINE_STEPS[0].id, 'prompt');
@@ -33,8 +25,8 @@ describe('Pipeline Tests', () => {
   it('advance throws when the current step has options but none is chosen; after chooseOption it moves to \'conceptArt\'.', () => {
     const pipeline = createEntityPipeline('entity1');
     addOption(pipeline, 'prompt', 'option1');
-    assert.throws(() => advance(pipeline), 'Choose an option before continuing');
-    chooseOption(pipeline, 'prompt', 'option1');
+    assert.throws(() => advance(pipeline), /Choose an option/);
+    chooseOption(pipeline, 'prompt', 'prompt-1678901234567');
     advance(pipeline);
     assert.strictEqual(pipeline.currentStep, 'conceptArt');
   });
@@ -47,7 +39,7 @@ describe('Pipeline Tests', () => {
 
   it('goBack from \'prompt\' throws; goBack after an advance returns to \'prompt\' and keeps the options.', () => {
     const pipeline = createEntityPipeline('entity1');
-    assert.throws(() => goBack(pipeline), 'Already at the first step');
+    assert.throws(() => goBack(pipeline), /Already at the first step/);
     advance(pipeline);
     addOption(pipeline, 'conceptArt', 'option1');
     goBack(pipeline);
@@ -57,7 +49,7 @@ describe('Pipeline Tests', () => {
 
   it('chooseOption with an unknown id throws.', () => {
     const pipeline = createEntityPipeline('entity1');
-    assert.throws(() => chooseOption(pipeline, 'prompt', 'unknownId'), 'Option not found');
+    assert.throws(() => chooseOption(pipeline, 'prompt', 'unknownId'), /Option not found/);
   });
 
   it('generatePromptOption with a fake backend stores \'a knight in armor\' as a \'prompt\' option, and buildPromptRequest includes the entity\'s name and description.', async () => {
@@ -77,5 +69,12 @@ describe('Pipeline Tests', () => {
     const promptRequest = buildPromptRequest(entity, 'GameName');
     assert.match(promptRequest, /Name: Knight/);
     assert.match(promptRequest, /Description: A brave knight in armor./);
+  });
+
+  it('addOption returns different ids for two consecutive calls on the same step.', () => {
+    const pipeline = createEntityPipeline('entity1');
+    const option1 = addOption(pipeline, 'prompt', 'option1');
+    const option2 = addOption(pipeline, 'prompt', 'option2');
+    assert.notStrictEqual(option1.id, option2.id);
   });
 });

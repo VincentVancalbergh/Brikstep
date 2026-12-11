@@ -6,6 +6,10 @@
  * and the pipeline can advance or go back while maintaining the user's choices.
  */
 
+// Import necessary types and interfaces
+import { Entity } from '../model/designDocument';
+import { Backend } from '../ai/operations';
+
 // Define the type for pipeline step IDs
 /**
  * Type representing the unique IDs of the pipeline steps.
@@ -49,6 +53,9 @@ export interface EntityPipeline {
   chosen: Partial<Record<PipelineStepId, string>>; // Chosen option for each step
 }
 
+// Module-level counter to avoid option ID collisions
+let optionCounter = 0;
+
 // Function to create a new entity pipeline
 /**
  * Creates a new entity pipeline starting at the 'prompt' step with no options.
@@ -73,7 +80,7 @@ export function createEntityPipeline(entityId: string): EntityPipeline {
  * @returns The newly added PipelineOption.
  */
 export function addOption(p: EntityPipeline, step: PipelineStepId, value: string): PipelineOption {
-  const optionId = `${step}-${Date.now()}`;
+  const optionId = `${step}-${Date.now()}-${++optionCounter}`;
   const option: PipelineOption = {
     id: optionId,
     value,
@@ -112,17 +119,17 @@ export function chooseOption(p: EntityPipeline, step: PipelineStepId, optionId: 
  * @throws Will throw an error if there are options but none chosen, or if already at the last step.
  */
 export function advance(p: EntityPipeline): void {
+  if (p.options[p.currentStep] && !p.chosen[p.currentStep]) {
+    throw new Error('Choose an option before continuing');
+  }
+
   const currentStepIndex = PIPELINE_STEPS.findIndex(step => step.id === p.currentStep);
   if (currentStepIndex === -1) {
     throw new Error('Invalid current step');
   }
 
   if (currentStepIndex < PIPELINE_STEPS.length - 1) {
-    const nextStep = PIPELINE_STEPS[currentStepIndex + 1].id;
-    if (p.options[nextStep] && !p.chosen[nextStep]) {
-      throw new Error('Choose an option before continuing');
-    }
-    p.currentStep = nextStep;
+    p.currentStep = PIPELINE_STEPS[currentStepIndex + 1].id;
   } else {
     throw new Error('Already at the last step');
   }
@@ -160,7 +167,8 @@ Name: ${entity.name}
 Description: ${entity.description}
 Visual Hints: ${entity.visualHints.join(', ')}
 Animations: ${entity.animations.join(', ')}
-Game Style: ${gameName}`;
+Game Style: ${gameName}
+Reply with the prompt only, without any explanation.`;
 }
 
 // Function to generate a prompt option using the backend
