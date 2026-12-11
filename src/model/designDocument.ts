@@ -6,6 +6,8 @@
  * the entity chain.
  */
 
+import type { EntityPipeline } from '../pipeline/pipeline'; // import type only borrows the type for checking and adds no code at runtime
+
 export interface DesignDocument {
   name: string;
   pitch: string;
@@ -25,6 +27,7 @@ export interface DesignDocument {
   winLoseAndSaveRules: string; // Changed from string[] to string
   storyAndWorldSetting: string; // Changed from string[] to string
   scopeAndMilestones: string; // Changed from string[] to string
+  pipelines?: { [entityId: string]: EntityPipeline }; // the 3D pipeline progress of each entity, keyed by entity id; optional so older design files still load
 }
 
 export interface Level {
@@ -338,6 +341,8 @@ export function removeEntity(doc: DesignDocument, id: string): void {
       child.parentId = entity.parentId;
     }
   }
+
+  delete doc.pipelines?.[id]; // Remove the pipeline associated with the removed entity
 }
 
 /**

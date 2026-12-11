@@ -7,11 +7,12 @@
 
 import * as vscode from 'vscode';
 import { panelHtml } from './ui/panelHtml';
+import { pipelineHtml } from './ui/pipelineHtml';
 import { loadDesignFile, saveDesignFile } from './storage';
 import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity } from './model/designDocument';
 import { createPreset, presetNames } from './model/presets';
 import { exportMarkdown } from './export';
-import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName } from './ai/operations';
+import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName, createBackend, generatePromptOption, PIPELINE_STEPS, createEntityPipeline, chooseOption, advance, goBack } from './pipeline/pipeline';
 
 let currentDesign: DesignDocument = createEmptyDesign();
 let currentView: vscode.WebviewView | undefined;
@@ -36,6 +37,8 @@ interface WebviewMessage {
   operation?: string;
   provider?: string;
   model?: string;
+  entityId?: string;
+  optionId?: string;
 }
 
 /**
@@ -193,7 +196,70 @@ class EntityPipelineViewProvider implements vscode.WebviewViewProvider {
    * @param webviewView - The webview view to resolve.
    */
   resolveWebviewView(webviewView: vscode.WebviewView) {
-    webviewView.webview.html = `<h1>3D Entity Pipeline</h1><p>Planned and not implemented yet.</p>`;
+    webviewView.webview.options = {
+      enableScripts: true, // Enables scripts in the webview, allowing for interactive content.
+    };
+
+    const nonce = getNonce();
+    webviewView.webview.html = pipelineHtml(nonce); // Sets the HTML content of the webview.
+
+    const handler = async (message: WebviewMessage) => {
+      try {
+        pipelineError = undefined; // Clear any previous error message.
+
+        switch (message.command) {
+          case 'pipelineReady':
+            updatePipelineState();
+            break;
+          case 'pipelineSelectEntity':
+            selectedPipelineEntityId = message.entityId;
+            updatePipelineState();
+            break;
+          case 'pipelineGeneratePrompt':
+            if (selectedPipelineEntityId) {
+              const entity = currentDesign.entities.find(e => e.id === selectedPipelineEntityId);
+              if (entity) {
+                pipelineBusy = true;
+                updatePipelineState();
+
+                const settings = readAiSettings();
+                const backend = createBackend(settings.operations.describe_entity, settings.ollamaHost);
+                await generatePromptOption(getPipeline(selectedPipelineEntityId), entity, currentDesign.name, backend);
+              }
+            }
+            break;
+          case 'pipelineChoose':
+            if (selectedPipelineEntityId && message.optionId) {
+              chooseOption(getPipeline(selectedPipelineEntityId), getPipeline(selectedPipelineEntityId).currentStep, message.optionId);
+            }
+            break;
+          case 'pipelineBack':
+            if (selectedPipelineEntityId) {
+              goBack(getPipeline(selectedPipelineEntityId));
+            }
+            break;
+          case 'pipelineNext':
+            if (selectedPipelineEntityId) {
+              advance(getPipeline(selectedPipelineEntityId));
+            }
+            break;
+        }
+      } catch (error) {
+        pipelineError = String(error); // Set the error message.
+      } finally {
+        pipelineBusy = false; // Ensure pipelineBusy is reset.
+        updatePipelineState(); // Update the pipeline state after handling the message.
+      }
+    };
+
+    const subscription = webviewView.webview.onDidReceiveMessage(handler); // Registers a message handler for messages from the webview.
+    webviewView.onDidDispose(() => {
+      subscription.dispose(); // Cleans up the message handler when the webview is disposed.
+      pipelineView = undefined;
+    });
+
+    pipelineView = webviewView;
+    updatePipelineState(); // Initialize the pipeline state.
   }
 }
 
@@ -228,6 +294,58 @@ function updateWebviewState() {
         ollamaHost: settings.ollamaHost
       }
     }); // Sends the current design document, presets, and AI settings to the webview.
+  }
+
+  updatePipelineState(); // Update the pipeline state when the design changes.
+}
+
+/**
+ * Module-level state for the Entity Pipeline view.
+ */
+let pipelineView: vscode.WebviewView | undefined;
+let selectedPipelineEntityId: string | undefined;
+let pipelineBusy = false;
+let pipelineError: string | undefined;
+
+/**
+ * Retrieves the pipeline for a given entity ID, creating it if it doesn't exist.
+ * @param entityId - The ID of the entity.
+ * @returns The pipeline for the entity.
+ */
+function getPipeline(entityId: string): EntityPipeline {
+  if (!currentDesign.pipelines) {
+    currentDesign.pipelines = {};
+  }
+
+  if (!currentDesign.pipelines[entityId]) {
+    currentDesign.pipelines[entityId] = createEntityPipeline(entityId);
+  }
+
+  return currentDesign.pipelines[entityId];
+}
+
+/**
+ * Updates the state of the Entity Pipeline view.
+ */
+function updatePipelineState() {
+  if (pipelineView) {
+    let selectedEntityId = selectedPipelineEntityId;
+
+    if (!selectedEntityId || !currentDesign.entities.some(e => e.id === selectedEntityId)) {
+      selectedEntityId = currentDesign.entities.length > 0 ? currentDesign.entities[0].id : undefined;
+    }
+
+    const selected = selectedEntityId ? getPipeline(selectedEntityId) : null;
+
+    pipelineView.webview.postMessage({
+      type: 'pipelineState',
+      entities: currentDesign.entities.map(e => ({ id: e.id, name: e.name })),
+      selectedEntityId,
+      pipeline: selected,
+      steps: PIPELINE_STEPS,
+      busy: pipelineBusy,
+      error: pipelineError
+    });
   }
 }
 

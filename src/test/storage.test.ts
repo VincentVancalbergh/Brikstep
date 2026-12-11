@@ -6,6 +6,7 @@ import { describe, it, afterEach } from "node:test";
 import * as assert from "node:assert/strict";
 import { DesignFile, loadDesignFile, saveDesignFile, parseDesign, serializeDesign } from "../storage";
 import { createEmptyDesign, addEntity } from "../model/designDocument";
+import { createEntityPipeline, addOption } from "../pipeline/pipeline"; // Protects against changes in pipeline creation and option addition
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
@@ -49,5 +50,24 @@ describe("Storage Tests", () => {
   it("should reject malformed JSON", () => {
     const malformedJson = "{ invalid json }";
     assert.throws(() => parseDesign(malformedJson), SyntaxError);
+  });
+
+  // Test that a design with a pipeline survives saving and loading.
+  it("should round trip a design document with a pipeline", async () => {
+    const originalDesign = createEmptyDesign();
+    addEntity(originalDesign, { id: "e1", name: "Test Entity", description: "A test entity", visualHints: [], animations: [], soundEffects: [], mechanics: {} });
+    originalDesign.pipelines = { e1: createEntityPipeline('e1') };
+    addOption(originalDesign.pipelines.e1, 'prompt', 'a knight');
+
+    const designFile: DesignFile = {
+      schemaVersion: 1,
+      design: originalDesign
+    };
+
+    await saveDesignFile(testFilePath, designFile);
+    const loadedDesignFile = await loadDesignFile(testFilePath);
+
+    assert.strictEqual(loadedDesignFile.design.pipelines?.e1.options.prompt?.[0].value, 'a knight');
+    assert.strictEqual(loadedDesignFile.design.pipelines?.e1.currentStep, 'prompt');
   });
 });
