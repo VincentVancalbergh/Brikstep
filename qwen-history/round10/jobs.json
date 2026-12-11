@@ -1,0 +1,6 @@
+[
+  {
+    "path": "src/test/designDocument.test.ts",
+    "instructions": "Fix exactly these compile errors:\n1. With `import * as assert from \"node:assert/strict\"`, assert is a namespace and cannot be called. Replace every bare `assert(...)` call with `assert.ok(...)`.\n2. playerEntity is possibly undefined after `find(...)`. Right after it is looked up, add `assert.ok(playerEntity, 'Platformer preset should contain an entity with HP and lives');` and then use `playerEntity!.mechanics` (or narrow with an if) so TypeScript knows it is defined.\nChange nothing else."
+  }
+]

@@ -1,0 +1,31 @@
+step 0: assumptions
+  tokens=899 seconds=96
+  wrote ASSUMPTIONS.md
+file: pyproject.toml
+  tokens=268 seconds=28
+  wrote pyproject.toml
+file: src/brikstep/__init__.py
+  tokens=39 seconds=7
+  wrote src/brikstep/__init__.py
+file: src/brikstep/models.py
+  tokens=948 seconds=99
+  wrote src/brikstep/models.py
+file: src/brikstep/presets.py
+  tokens=3492 seconds=470
+  wrote src/brikstep/presets.py
+file: src/brikstep/storage.py
+  tokens=189 seconds=31
+  wrote src/brikstep/storage.py
+file: src/brikstep/export.py
+  tokens=711 seconds=89
+  wrote src/brikstep/export.py
+file: src/brikstep/ai.py
+  tokens=351 seconds=42
+  wrote src/brikstep/ai.py
+file: src/brikstep/cli.py
+  tokens=992 seconds=121
+  wrote src/brikstep/cli.py
+file: tests/test_models.py
+  tokens=1157 seconds=139
+  wrote tests/test_models.py
+done

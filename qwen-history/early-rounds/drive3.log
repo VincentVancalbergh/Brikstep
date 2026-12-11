@@ -1,0 +1,149 @@
+round 3: VS Code extension build
+file: ASSUMPTIONS.md
+  tokens=839 seconds=111
+  wrote ASSUMPTIONS.md
+file: package.json
+  tokens=399 seconds=49
+  wrote package.json
+file: tsconfig.json
+  tokens=90 seconds=12
+  wrote tsconfig.json
+file: src/model/designDocument.ts
+  tokens=682 seconds=84
+  wrote src/model/designDocument.ts
+file: src/model/presets.ts
+  tokens=2080 seconds=275
+  wrote src/model/presets.ts
+file: src/storage.ts
+  tokens=352 seconds=46
+  wrote src/storage.ts
+file: src/export.ts
+  tokens=172 seconds=23
+  no parseable output for src/export.ts; files returned: []
+file: src/ai/operations.ts
+  tokens=369 seconds=46
+  wrote src/ai/operations.ts
+file: src/ui/panelHtml.ts
+  tokens=1963 seconds=260
+  wrote src/ui/panelHtml.ts
+file: src/extension.ts
+  tokens=1080 seconds=243
+  wrote src/extension.ts
+file: src/test/designDocument.test.ts
+  tokens=1672 seconds=265
+  wrote src/test/designDocument.test.ts
+file: src/test/storage.test.ts
+  tokens=250 seconds=34
+  wrote src/test/storage.test.ts
+file: src/test/export.test.ts
+  tokens=247 seconds=39
+  wrote src/test/export.test.ts
+test round 1: exit=2
+st/export.test.ts(31,9): error TS2304: Cannot find name 'expect'.
+src/test/storage.test.ts(2,35): error TS2306: File 'C:/Apps/Brikstep/src/model/designDocument.ts' is not a module.
+src/test/storage.test.ts(4,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(5,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(13,5): error TS2304: Cannot find name 'expect'.
+src/test/storage.test.ts(16,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(22,5): error TS2304: Cannot find name 'expect'.
+src/test/storage.test.ts(25,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(28,5): error TS2304: Cannot find name 'expect'.
+
+  tokens=2185 seconds=545
+  fixed src/test/designDocument.test.ts
+  fixed src/test/export.test.ts
+  fixed src/test/storage.test.ts
+test round 2: exit=2
+S2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(1,8): error TS1259: Module '"assert"' can only be default-imported using the 'esModuleInterop' flag
+src/test/storage.test.ts(3,35): error TS2306: File 'C:/Apps/Brikstep/src/model/designDocument.ts' is not a module.
+src/test/storage.test.ts(5,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(6,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(17,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(26,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+
+  tokens=2185 seconds=539
+  fixed src/test/designDocument.test.ts
+  fixed src/test/export.test.ts
+  fixed src/test/storage.test.ts
+test round 3: exit=2
+S2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(1,8): error TS1259: Module '"assert"' can only be default-imported using the 'esModuleInterop' flag
+src/test/storage.test.ts(3,35): error TS2306: File 'C:/Apps/Brikstep/src/model/designDocument.ts' is not a module.
+src/test/storage.test.ts(5,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(6,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(17,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(26,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+
+  tokens=2306 seconds=570
+  fixed tsconfig.json
+  fixed src/test/designDocument.test.ts
+  fixed src/test/export.test.ts
+  fixed src/test/storage.test.ts
+reached MAX_FIX_ROUNDS
+final: exit=2
+y `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/export.test.ts(2,32): error TS2307: Cannot find module '../export' or its corresponding type declarations.
+src/test/export.test.ts(5,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/export.test.ts(7,5): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(3,35): error TS2306: File 'C:/Apps/Brikstep/src/model/designDocument.ts' is not a module.
+src/test/storage.test.ts(5,1): error TS2582: Cannot find name 'describe'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(6,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(17,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+src/test/storage.test.ts(26,3): error TS2582: Cannot find name 'it'. Do you need to install type definitions for a test runner? Try `npm i --save-dev @types/jest` or `npm i --save-dev @types/mocha`.
+
+done
+round 4: regenerate with explicit rules
+regen: tsconfig.json
+  tokens=105 seconds=25
+  wrote tsconfig.json
+regen: src/model/designDocument.ts
+  tokens=679 seconds=84
+  wrote src/model/designDocument.ts
+regen: src/model/presets.ts
+  tokens=2352 seconds=325
+  wrote src/model/presets.ts
+regen: src/storage.ts
+  tokens=212 seconds=29
+  wrote src/storage.ts
+regen: src/export.ts
+  tokens=445 seconds=60
+  wrote src/export.ts
+regen: src/test/designDocument.test.ts
+  tokens=1288 seconds=212
+  wrote src/test/designDocument.test.ts
+regen: src/test/storage.test.ts
+  tokens=373 seconds=51
+  wrote src/test/storage.test.ts
+regen: src/test/export.test.ts
+  tokens=223 seconds=39
+  wrote src/test/export.test.ts
+test round 1: exit=2
+ 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(308,43): error TS2741: Property 'subareas' is missing in type '{ name: string; }' but required in type 'Area'.
+src/model/presets.ts(321,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(322,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(323,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(324,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/test/designDocument.test.ts(84,26): error TS2339: Property 'parentId' does not exist on type '{ id: string; name: string; description: string; visualHints: never[]; animations: never[]; soundEffects: never[]; mechanics: {}; }'.
+src/test/export.test.ts(3,32): error TS2307: Cannot find module '../src/export' or its corresponding type declarations.
+src/test/export.test.ts(4,35): error TS2307: Cannot find module '../src/model/designDocument' or its corresponding type declarations.
+src/test/storage.test.ts(10,3): error TS2304: Cannot find name 'afterEach'.
+src/test/storage.test.ts(22,23): error TS2304: Cannot find name 'DesignFile'.
+
+  tokens=3000 seconds=891
+  fixed src/model/presets.ts
+  fixed src/test/export.test.ts
+  fixed src/test/storage.test.ts
+test round 2: exit=2
+rc/model/presets.ts(323,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(324,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(325,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/model/presets.ts(326,9): error TS2322: Type 'string' is not assignable to type 'string[]'.
+src/test/designDocument.test.ts(84,26): error TS2339: Property 'parentId' does not exist on type '{ id: string; name: string; description: string; visualHints: never[]; animations: never[]; soundEffects: never[]; mechanics: {}; }'.
+src/test/export.test.ts(3,32): error TS2307: Cannot find module '../src/export' or its corresponding type declarations.
+src/test/export.test.ts(4,35): error TS2307: Cannot find module '../src/model/designDocument' or its corresponding type declarations.
+src/test/storage.test.ts(3,78): error TS2307: Cannot find module '../src/storage' or its corresponding type declarations.
+src/test/storage.test.ts(4,46): error TS2307: Cannot find module '../src/model/designDocument' or its corresponding type declarations.
+src/test/storage.test.ts(22,23): error TS2304: Cannot find name 'DesignFile'.
+

@@ -1,0 +1,35 @@
+[
+  {
+    "path": "src/model/designDocument.ts",
+    "instructions": "1. In the DesignDocument interface, change progressionAndEconomy, winLoseAndSaveRules, storyAndWorldSetting and scopeAndMilestones from string[] to string. The README describes these as prose, and createEmptyDesign and every preset already store them as strings.\n2. In isCycle and in entityChain, declare the loop variable as `let currentId: string | undefined = ...` so it can hold a missing parentId under strict mode.\n3. Keep every function and its behaviour unchanged otherwise."
+  },
+  {
+    "path": "package.json",
+    "instructions": "Fix the manifest so VS Code can show the sidebar:\n1. Give the activitybar container 'brikstep' an \"icon\": \"media/brikstep.svg\" (VS Code requires an icon for activity bar containers).\n2. Give both views \"type\": \"webview\". Rename the view ids to \"brikstep.gameDesign\" (name \"Game Design\") and \"brikstep.entityPipeline\" (name \"3D Entity Pipeline\").\n3. activationEvents: replace them with [\"onView:brikstep.gameDesign\", \"onView:brikstep.entityPipeline\", \"onCommand:brikstep.new\", \"onCommand:brikstep.open\", \"onCommand:brikstep.save\", \"onCommand:brikstep.exportMarkdown\", \"onCommand:brikstep.preset\"].\n4. Keep the five commands and their ids exactly: brikstep.new, brikstep.open, brikstep.save, brikstep.exportMarkdown, brikstep.preset. Add \"category\": \"Brikstep\" to each.\n5. Set devDependencies to \"typescript\": \"^5.4.0\", \"@types/node\": \"^20.0.0\", \"@types/vscode\": \"^1.90.0\".\n6. Make sure \"scripts\" contains \"build\": \"tsc -p ./\" and \"test\": \"tsc -p ./ && node --test \\\"out/test/**/*.test.js\\\"\".\n7. Also output a second file, media/brikstep.svg: a simple 24x24 monochrome SVG icon of two stacked bricks using fill=\"currentColor\".\nJSON cannot contain comments, so put no comments in package.json; the svg may have an XML comment."
+  },
+  {
+    "path": "src/ai/operations.ts",
+    "instructions": "1. Remove the `import { fetch } from 'node-fetch'` line; Node 18+ provides fetch globally.\n2. Make sure the Backend interface, OllamaBackend, HostedBackend and the operation registry are exported with the `export` keyword where they are declared (you may keep or drop the final export list, but nothing may be exported twice).\n3. Keep the behaviour unchanged."
+  },
+  {
+    "path": "src/extension.ts",
+    "context": ["package.json"],
+    "max_tokens": 7000,
+    "instructions": "Fix the entry point so it compiles and matches package.json:\n1. Imports: import { DesignDocument, Entity, createEmptyDesign, addEntity } from './model/designDocument'; import { createPreset, presetNames } from './model/presets'; import { exportMarkdown } from './export'; import { DesignFile, loadDesignFile, saveDesignFile } from './storage'. Drop imports that end up unused.\n2. Replace the WebviewPanel approach with a sidebar view: a class GameDesignViewProvider implementing vscode.WebviewViewProvider, registered in activate() with vscode.window.registerWebviewViewProvider('brikstep.gameDesign', provider). In resolveWebviewView set webview.options = { enableScripts: true }, set webview.html = panelHtml(nonce) with a random nonce, and wire webview.onDidReceiveMessage to the existing message handling. Keep a reference to the view so updateWebviewState() can call view.webview.postMessage({ type: 'state', design: currentDesign }).\n3. Register a second, simple provider for 'brikstep.entityPipeline' whose html says the 3D entity pipeline is planned and not implemented yet.\n4. Register the commands with exactly these ids from package.json: brikstep.new (reset to createEmptyDesign), brikstep.open (showOpenDialog for .json, then loadDesignFile and use its .design), brikstep.save (showSaveDialog, then saveDesignFile(path, { schemaVersion: 1, design: currentDesign })), brikstep.exportMarkdown (showSaveDialog for .md, write exportMarkdown(currentDesign) with vscode.workspace.fs.writeFile), brikstep.preset (showQuickPick over presetNames(), then createPreset). After each change call updateWebviewState().\n5. The webview 'export' message should run the brikstep.exportMarkdown command instead of copying JSON to the clipboard.\n6. In catch blocks, read the message with `(error as Error).message`.\n7. Push every registration into context.subscriptions inside activate(). There must be no use of `context` outside activate() unless it is passed in as a parameter."
+  },
+  {
+    "path": "src/test/designDocument.test.ts",
+    "context": ["src/model/designDocument.ts", "src/model/presets.ts"],
+    "instructions": "1. Add Entity to the import from '../model/designDocument'.\n2. Annotate every entity object literal with the Entity type, for example `const entity1: Entity = { ... }`, so parentId is a known property.\n3. Make sure the empty-design test asserts something (for example that doc.entities is an empty array).\n4. Keep the other tests."
+  },
+  {
+    "path": "src/test/storage.test.ts",
+    "context": ["src/storage.ts", "src/model/designDocument.ts"],
+    "instructions": "1. Fix imports: from '../storage' import { DesignFile, loadDesignFile, saveDesignFile, parseDesign, serializeDesign } and from '../model/designDocument' import { createEmptyDesign, addEntity }.\n2. Write the temporary file to path.join(os.tmpdir(), `brikstep-test-${process.pid}.json`) using `import * as os from 'node:os'` and `import * as path from 'node:path'`, and import fs from 'node:fs/promises'. The ./test folder does not exist.\n3. In the malformed JSON test, assert only the error type: assert.throws(() => parseDesign(malformedJson), SyntaxError). The exact JSON error text differs between Node versions.\n4. Keep the round-trip and unknown-schema tests."
+  },
+  {
+    "path": "src/test/export.test.ts",
+    "context": ["src/export.ts"],
+    "instructions": "1. Fix imports: import { exportMarkdown } from '../export' and import { createEmptyDesign } from '../model/designDocument'.\n2. Keep the heading checks; they must match the headings src/export.ts produces."
+  }
+]

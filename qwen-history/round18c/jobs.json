@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/model/designDocument.ts",
+    "max_tokens": 9000,
+    "instructions": "Two fixes, keep everything else exactly:\n1. Restore the exported function that was lost: `export function addLevel(doc: DesignDocument, name: string): Level` appends { name, areas: [] } to doc.levels and returns it. Put it just before addArea, with a JSDoc comment.\n2. In nodesAlongPath, declare the loop variable with an explicit union type: `let currentNode: Level | Area = level;` (TypeScript inferred Level, so assigning an Area failed)."
+  }
+]

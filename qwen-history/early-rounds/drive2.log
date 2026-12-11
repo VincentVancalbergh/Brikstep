@@ -1,0 +1,66 @@
+retool: assumptions, UI, model gap
+  tokens=5266 seconds=1677
+  wrote ASSUMPTIONS.md
+  wrote src/brikstep/models.py
+  wrote src/brikstep/ui.py
+  wrote src/brikstep/__main__.py
+  wrote tests/test_ui.py
+  wrote pyproject.toml
+tests round 1: exit=2
+
+=================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_ui.py ______________________
+ImportError while importing test module 'C:\Apps\Brikstep\tests\test_ui.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Python312\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_ui.py:2: in <module>
+    from src.brikstep.ui import BrikstepUI
+src\brikstep\ui.py:1: in <module>
+    import curses
+C:\Python312\Lib\curses\__init__.py:13: in <module>
+    from _curses import *
+E   ModuleNotFoundError: No module named '_curses'
+=========================== short test summary info ===========================
+ERROR tests/test_ui.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.18s
+
+  tokens=12000 seconds=2701
+  fixed tests/test_ui.py
+  fixed src/brikstep/ui.py
+  fixed src/brikstep/models.py
+  fixed src/brikstep/__init__.py
+  fixed setup.py
+  fixed main.py
+  fixed README.md
+tests round 2: exit=2
+============
+____________________ ERROR collecting tests/test_models.py ____________________
+ImportError while importing test module 'C:\Apps\Brikstep\tests\test_models.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Python312\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_models.py:2: in <module>
+    from src.brikstep.models import (
+E   ImportError: cannot import name 'GameDesign' from 'src.brikstep.models' (C:\Apps\Brikstep\src\brikstep\models.py)
+______________________ ERROR collecting tests/test_ui.py ______________________
+ImportError while importing test module 'C:\Apps\Brikstep\tests\test_ui.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Python312\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_ui.py:3: in <module>
+    from src.brikstep.models import GameDesign, MultiplayerModel
+E   ImportError: cannot import name 'GameDesign' from 'src.brikstep.models' (C:\Apps\Brikstep\src\brikstep\models.py)
+=========================== short test summary info ===========================
+ERROR tests/test_models.py
+ERROR tests/test_ui.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!
+2 errors in 0.15s
+

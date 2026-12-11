@@ -1,0 +1,11 @@
+[
+  {
+    "path": "src/export.ts",
+    "instructions": "Fix nesting and whitespace; keep the headings, their order and the comments:\n1. Build output from arrays of lines instead of multi-line template literals. Each render helper returns string[] (one entry per line), and exportMarkdown joins sections with a single blank line between them and returns the result with .trim() + '\\n'. No stray blank lines, and the document must start with '# '.\n2. renderEntityTree(entities: Entity[], parentId?: string, depth = 0): string[]. Indent every line of an entity by '  '.repeat(depth * 2): the entity line is `${indent}- **${name}**`, its properties are `${indent}  - Description: ...` etc., and its children are rendered with depth + 1 directly after its properties, so a child appears nested under its parent.\n3. renderLevels and renderAreas: return lines; a level is `- **${level.name}** (music: ${level.music ?? 'none'})`, areas indented one more level per depth as `- Area: ...`.\n4. Add a comment explaining the depth/indent rule."
+  },
+  {
+    "path": "src/test/export.test.ts",
+    "context": ["src/export.ts", "src/model/designDocument.ts"],
+    "instructions": "Add one test, keep the others: create an empty design, add a parent entity 'Player' (id 'player') and a child 'Slime' (id 'slime', parentId 'player'), export it, and assert that the line containing '**Slime**' starts with more spaces than the line containing '**Player**' (the child is indented under its parent). Also assert the output starts with '# '. Add a comment explaining what the test protects."
+  }
+]

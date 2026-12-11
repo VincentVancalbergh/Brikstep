@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/extension.ts",
+    "max_tokens": 7000,
+    "instructions": "Fix exactly these two compile errors and nothing else:\n1. Line 25: the webview message handler parameter has an implicit any type. Above the GameDesignViewProvider class, add and comment an interface describing messages from the webview: `interface WebviewMessage { command: string; value?: string; name?: string; description?: string; field?: string; id?: string; newParentId?: string; }` and type the handler as `async (message: WebviewMessage) => { ... }`. If the switch reads a property that is not in the interface, add that property to the interface as optional.\n2. Line 151: loadDesignFile returns a DesignFile ({ schemaVersion, design }), not a DesignDocument. Change it to `currentDesign = (await loadDesignFile(fileUri[0].fsPath)).design;`."
+  }
+]

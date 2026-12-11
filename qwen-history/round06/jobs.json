@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/ai/operations.ts",
+    "instructions": "Fix the Ollama call in OllamaBackend:\n1. The request body must be JSON.stringify({ model: this.model, prompt, stream: false }). The backend needs a model id: take it as a constructor parameter (keep the host parameter too, defaulting to http://localhost:11434) and store it.\n2. Read the reply with `const data = (await response.json()) as { response: string };` and return data.response (Ollama puts the text in `response`, not `result`).\n3. Update the operation registry so each operation's OllamaBackend is created with a model id; use 'qwen2.5-coder:14b' as the default model.\n4. Keep everything else, including the comments."
+  },
+  {
+    "path": "src/extension.ts",
+    "context": ["src/model/designDocument.ts"],
+    "max_tokens": 7000,
+    "instructions": "Fix the remaining compile errors:\n1. Imports: `import { DesignDocument, Entity, createEmptyDesign, addEntity } from './model/designDocument';` and a separate `import { createPreset, presetNames } from './model/presets';` (presets live in presets.ts, not designDocument.ts).\n2. When the webview adds an entity, build a valid Entity: id from `Date.now().toString(36)`, visualHints: [], animations: [], soundEffects: [], mechanics: {} (lists and an object, not strings). Take name and description from the message.\n3. Message subscription: call `const subscription = webviewView.webview.onDidReceiveMessage(handler);` with only the handler, then `webviewView.onDidDispose(() => { subscription.dispose(); currentView = undefined; });`. Remove `vscode.Disposable.from(webviewView)`; a WebviewView is not a Disposable.\n4. Keep all other behaviour and comments."
+  }
+]

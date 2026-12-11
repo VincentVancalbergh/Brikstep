@@ -1,0 +1,10 @@
+[
+  {
+    "path": "src/export.ts",
+    "instructions": "Fix three problems, keep the rest and the comments:\n1. Import the types it uses: `import { DesignDocument, Level, Area, Entity } from './model/designDocument';`.\n2. renderEntityTree: top-level entities have parentId undefined (not null). Make the parameter `parentId?: string` and filter with `entity.parentId === parentId`, so the first call renderEntityTree(doc.entities) finds the top-level entities. Render the tree as nested bullet points (indent two spaces per depth, entity name in bold, its properties as sub-bullets) rather than headings.\n3. renderAreas: indented headings turn into code blocks in Markdown. Render areas as nested bullet points instead: `- Area: <name> (music: <music or 'inherits level music'>)`, with subareas indented two more spaces per depth. Add a comment explaining that a subarea without music inherits from its parent.\n4. renderList: return '_Not set yet._' when the list is empty."
+  },
+  {
+    "path": "src/test/export.test.ts",
+    "instructions": "Fix the import: createEmptyDesign comes from '../model/designDocument', and createPreset from '../model/presets'. Change nothing else."
+  }
+]

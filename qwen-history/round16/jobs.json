@@ -1,0 +1,6 @@
+[
+  {
+    "path": "src/test/export.test.ts",
+    "instructions": "In the test 'should indent child entities under their parent entities', the indentation check is wrong: the two characters before '**Slime**' are the bullet '- ', not spaces. Replace the indexOf/substring checks with: split the markdown into lines, find the line that includes '**Player**' and the line that includes '**Slime**', compute each line's indentation as `line.length - line.trimStart().length`, and assert the Slime indentation is greater than the Player indentation. Keep the startsWith('# ') check and the rest of the file. Add a short comment explaining the indentation check."
+  }
+]

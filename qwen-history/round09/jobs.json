@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/test/designDocument.test.ts",
+    "context": ["src/model/designDocument.ts", "src/model/presets.ts"],
+    "instructions": "Fix the two failing tests; the implementation is correct:\n1. 'should create a preset design document': do not copy the whole preset into the test. Instead assert only what the README promises for the Platformer preset: perspective is 'side-on', multiplayerModel is 'Singleplayer', there is at least one level, and some entity's mechanics contain both HP and lives. Add a second test that loops over presetNames() and checks createPreset(name) returns a document for every name without throwing, and that createPreset('Blank') deep-equals createEmptyDesign().\n2. 'should return the entity chain in order': entityChain returns the root first and the requested entity last (see its doc comment). Expect [entity1, entity2] and add a short comment explaining the order.\n3. Keep the other tests unchanged."
+  }
+]

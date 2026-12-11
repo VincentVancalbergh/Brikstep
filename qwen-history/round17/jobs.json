@@ -1,0 +1,19 @@
+[
+  {
+    "path": "src/extension.ts",
+    "max_tokens": 9000,
+    "instructions": "COMMENTS ONLY. Do not change, reorder or remove any code; only add comments. The reader is new to TypeScript and VS Code extensions. Add:\n1. A file header: what an extension entry point is, when VS Code calls activate() (the activation events in package.json), what deactivate() is for, and an overview of what this file sets up (the two sidebar views, the five commands, the in-memory design document).\n2. A JSDoc comment on every function, class and method: GameDesignViewProvider, resolveWebviewView, updateWebviewState, getNonce, the command handlers, activate, deactivate.\n3. Short explanations the first time each VS Code concept appears: WebviewViewProvider and registerWebviewViewProvider, webview.options.enableScripts, webview.html, onDidReceiveMessage and postMessage (the two directions of communication), the nonce and Content Security Policy, context.subscriptions and disposables (cleanup when the extension unloads), registerCommand, showOpenDialog/showSaveDialog/showQuickPick, and workspace.fs.writeFile.\n4. A one-line comment on each `case` in the message handler saying which form field or button sends it."
+  },
+  {
+    "path": "src/ai/operations.ts",
+    "instructions": "COMMENTS ONLY. Do not change any code. Add a file header explaining the README's per-operation model choice (each operation such as drafting mechanics can use a different model and location), what a backend is, and how OllamaBackend talks to Ollama's /api/generate endpoint. Add JSDoc on the Backend interface, each class, each method, and the registry, and say that HostedBackend is a placeholder for Claude Code, Codex, Copilot and Gemini."
+  },
+  {
+    "path": "src/test/designDocument.test.ts",
+    "instructions": "COMMENTS ONLY. Do not change any code. Add a file header explaining that these are automated tests run with `npm test` using Node's built-in test runner, what describe and it do, and what assert does. Add a one-line comment above each test saying which README behaviour it protects."
+  },
+  {
+    "path": "src/test/storage.test.ts",
+    "instructions": "COMMENTS ONLY. Do not change any code. Add a file header explaining what is tested (saving and loading design files), why a temporary file in the OS temp folder is used, and what afterEach does. Add a one-line comment above each test."
+  }
+]

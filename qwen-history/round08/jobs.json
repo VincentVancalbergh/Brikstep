@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/extension.ts",
+    "max_tokens": 7000,
+    "instructions": "Fix the strict-mode errors in the message handler. Message fields are optional (string | undefined), but the design fields are required:\n1. Wherever an optional message field is assigned to a string field or passed to a function that takes a string (createPreset, currentDesign.name, pitch, coreLoop, genre, audience, tone, perspective, controls, engine, multiplayerModel, progressionAndEconomy, winLoseAndSaveRules, storyAndWorldSetting, scopeAndMilestones, entity name and description), use `message.value ?? ''` (or `message.name ?? ''` and so on).\n2. designPillars is a string[]: convert with `(message.value ?? '').split('\\n').map(p => p.trim()).filter(p => p.length > 0)` and add a one-line comment saying the webview sends one pillar per line.\n3. Change nothing else."
+  }
+]

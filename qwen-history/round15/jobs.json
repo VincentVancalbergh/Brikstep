@@ -1,0 +1,6 @@
+[
+  {
+    "path": "src/test/export.test.ts",
+    "instructions": "Add Entity to the import from '../model/designDocument'. Change nothing else."
+  }
+]

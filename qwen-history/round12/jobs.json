@@ -1,0 +1,28 @@
+[
+  {
+    "path": "src/ui/panelHtml.ts",
+    "context": ["src/extension.ts"],
+    "max_tokens": 8000,
+    "instructions": "1. Fix the state message: the extension posts `{ type: 'state', design: DesignDocument }` (see updateWebviewState in src/extension.ts). In the webview's window message listener, switch on `message.type` and handle 'state' by reading the fields from `message.design` (not message.command / message.state).\n2. Add a Content-Security-Policy meta tag in <head>: `<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';\">` so only the nonced inline script runs.\n3. Comments: a file header explaining that this returns the HTML for the sidebar webview, what a webview is, and how it talks to the extension with postMessage in both directions; a JSDoc comment on panelHtml explaining the nonce; and short comments inside the HTML/script for each section of the form, the message listener and acquireVsCodeApi().\n4. Keep every field, button and message name as it is."
+  },
+  {
+    "path": "src/export.ts",
+    "context": ["src/model/designDocument.ts"],
+    "max_tokens": 5000,
+    "instructions": "Rewrite exportMarkdown so the document follows the README's Game design section, in this order, each as a `## ` heading that is always present (write '_Not set yet._' when a value is empty):\n`# <name or 'Untitled game'>`, then `## Pitch and core loop` (pitch, then core loop), `## Design pillars` (bullet list), `## Genre, audience and tone`, `## Perspective and camera`, `## Controls and input`, `## Engine`, `## Multiplayer model`, `## Levels` (nested bullets: level name with music, then its areas and subareas recursively with music overrides), `## Entities` (nested by parent: name, description, visual hints, animations, sound effects, mechanics as key: value), `## Global systems` (bullet list), `## Progression and economy`, `## Win, lose and save rules`, `## Story and world setting`, `## Scope and milestones`.\nUse small helper functions (for example renderAreas and renderEntityTree) instead of one huge template literal. Do not put story text under Steam or website headings; those are not Game design fields.\nComments: file header explaining what the export is for, JSDoc on exportMarkdown and on each helper, and a short comment on the recursion."
+  },
+  {
+    "path": "src/test/export.test.ts",
+    "context": ["src/export.ts", "src/model/designDocument.ts", "src/model/presets.ts"],
+    "instructions": "Update the test to the new export:\n1. Expected headings for an empty design: '# Untitled game', '## Pitch and core loop', '## Design pillars', '## Genre, audience and tone', '## Perspective and camera', '## Controls and input', '## Engine', '## Multiplayer model', '## Levels', '## Entities', '## Global systems', '## Progression and economy', '## Win, lose and save rules', '## Story and world setting', '## Scope and milestones'.\n2. Add a test that headings appear in that order (use indexOf and check each index is greater than the previous).\n3. Add a test using createPreset('Platformer') that the output contains the preset's first level name and the player entity name.\n4. Import createPreset from '../model/presets'. Add a short comment on each test explaining what it protects."
+  },
+  {
+    "path": "src/storage.ts",
+    "instructions": "Comments only, no code changes: a file header explaining that this saves and loads design documents as JSON files and why the file carries a schemaVersion (so future versions can recognise and migrate old files); JSDoc on DesignFile and on each function, mentioning which ones throw and when; explain briefly what async/await and Promise mean the first time they appear."
+  },
+  {
+    "path": "src/model/presets.ts",
+    "max_tokens": 6000,
+    "instructions": "Comments only. Do NOT change any preset values, names, or code. Add: a file header explaining what presets are (starting points that pre-fill the Game Design fields, all editable, see the README's Presets section); a JSDoc comment on presetNames and createPreset; and a one-line comment above each `case` naming the preset and its key choices from the README (for example: Platformer - side-on, singleplayer, levels with music, HP and lives)."
+  }
+]

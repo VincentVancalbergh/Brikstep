@@ -1,0 +1,6 @@
+[
+  {
+    "path": "src/test/designDocument.test.ts",
+    "instructions": "One fix only: the line `assert(doc.levels.length > 0, \"There should be at least one level\");` must become `assert.ok(doc.levels.length > 0, \"There should be at least one level\");`. Change nothing else."
+  }
+]
