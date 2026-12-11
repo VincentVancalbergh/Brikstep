@@ -13,6 +13,7 @@ Game projects often start with an idea and a lot of unstructured notes. The firs
 - **Sound effects and music**: the audio the game requires, and where and when it plays.
 - **Concept art**: the visual direction, reference material and concept pieces.
 - **2D and 3D models**: the models and assets the game needs, and their specifications.
+- **Development**: developing the actual game
 - **Deployment**: the platforms the game ships on and how it gets there.
 - **Steam page setup**: the material and settings needed to publish and present the game on Steam.
 - **Website**: the game's website and what it needs to communicate.
@@ -56,12 +57,19 @@ Brikstep has a graphical user interface for the maker. The user creates, opens, 
 
 The UI is built as a menu in the Primary Side Bar and multiple focus areas in the center.
 
-- **The side bar is only a menu:** the Brikstep side bar lists the parts of Brikstep the user can open. It does not contain their UI itself.
+- **The side bar is only a menu:** the Brikstep side bar lists the workflows of Brikstep the user can open. It does not contain their UI itself.
 - **Each part opens in the center:** clicking an option opens that part as its own editor tab in the center of VS Code, so the user has plenty of screen space. Each part opens in a separate tab, so they can be used side by side.
 
-In the Brikstep Side bar the user can open the:
+In the Brikstep Side bar the user can open the following workflows:
 - Game Design UI (see Game Design section)
-- 3D Entity pipeline (see Description-to-3D-model pipeline)
+- Concept art (see Description-to-concept-art pipeline)
+- 3D Entities (see Concept-art-to-3D-model pipeline)
+- Rigging (see Rigging)
+- 2D Entities (see Concept-art-to-2D pipeline)
+- Level(area)s (see Concept-art-to-level(-area) pipeline)
+- Music (see Music generation)
+- Sound Effects (see Sound Effect Generation)
+- Development (see Development Iteration)
 
 ## Design document format
 
@@ -75,6 +83,7 @@ The game design document (GDD) is stored as a Markdown file, so it stays readabl
 
 The Game Design UI provides the core definition of the game. It opens in the center of VS Code and edits the design document (see Design document format).
 
+- **Import Button:** Allows importing an existing GDD. (GDD Import)
 - **Preset:** Selecting a preset sets the other fields to values intended to deliver a specific result. Every value stays editable. (see Presets)
 - **Name:** the working title of the game.
 - **Pitch and core loop:** a one or two sentence description of the game, and the moment-to-moment loop the player repeats. The rest of the section should support this.
@@ -89,6 +98,9 @@ The Game Design UI provides the core definition of the game. It opens in the cen
   - Session-based multiplayer
   - MMO with a server
   - Other
+- **UI:**
+  - Menus
+  - HUD
 - **Levels:** A tree structure holding the list of levels and their areas. A game with a single open world can have one level.
   - **Music:** each level can have its own music.
   - **Areas:** each level contains its areas. Areas can have their own subareas.
@@ -97,6 +109,7 @@ The Game Design UI provides the core definition of the game. It opens in the cen
   - Name
   - Description
   - Visual hints
+  - Visual type: 3D, 2D sprite using image to video, 2D sprite using Base Character + Posing, Vector based, skeletal sprite
   - Animations
   - Sound effects
   - Mechanics, such as HP, mana, or faction reputation
@@ -108,6 +121,10 @@ The Game Design UI provides the core definition of the game. It opens in the cen
 - **Win, lose and save rules:** the end conditions, failure states, and whether saves are manual, automatic or checkpoint-based.
 - **Story and world setting:** the premise, setting and narrative structure, such as linear, branching or emergent.
 - **Scope and milestones:** the target length, the number of levels, and the milestones for a vertical slice and release.
+
+### GDD Import
+
+Add a way to import an existing document by letting an AI parse it into the Brikstep format. The choice of AI is again configurable in the same way.
 
 ### Presets
 
@@ -127,9 +144,9 @@ To overcome blank-canvas anxiety, the user can start from a preset. A preset pre
 - **Multiplayer arena:** session-based multiplayer, with entities for characters and a win condition per match.
 - **MMO:** MMO with a server, with a persistent world, global systems and a progression and economy system.
 
-## Description-to-3D-model pipeline
+## Description-to-concept-art pipeline
 
-Brikstep takes a written description of a character or entity through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied. The intended path is to process entities in batches and let the app switch LLM models.
+Brikstep takes a written description of a character, entity, level or level area through to a rigged 3D model. Each step produces options, and the user chooses which to continue with, iterating until satisfied. The intended path is to process entities in batches and let the app switch LLM models.
 
 - **Opens in the center:** the pipeline opens in its own editor tab in the center of VS Code, separate from the Game Design UI.
 - **Entity selection:** the user selects which entities from the design document to process.
@@ -144,17 +161,78 @@ Brikstep takes a written description of a character or entity through to a rigge
 2. **Prompt to concept art:** multiple concept art images are generated from the prompt (suggested FLUX.1 schnell in fp8).
 3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied. When chosing they must crop the concept art to the figure to be used as base for the next step.
 4. **Concept art to T-pose:** for the chosen concept, the background is removed and the figure is turned into a T-pose reference (suggested Qwen-Image-Edit (2509 release, fp8)).
-5. **T-pose to 3D model:** multiple 3D models are generated from the T-pose (suggested Trellis.2).
-6. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art.
-7. **Skeleton:**
+
+## Concept-art-to-3D-model pipeline
+
+Similar UI to the concept art pipeline
+
+1. **T-pose to 3D model:** multiple 3D models are generated from the T-pose (suggested Trellis.2).
+2. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art.
+
+## Rigging
+
+1. **Skeleton:**
    - Brikstep proposes a skeleton based on the target game engine.
    - The user can instead import a skeleton from popular formats.
    - A built-in skeleton editor allows manual changes.
-8. **Skinning proposal:** Brikstep proposes where the skeleton sits relative to the model and the bone weights that drive each part of the mesh.
-9. **Refinement:**
+2. **Skinning proposal:** Brikstep proposes where the skeleton sits relative to the model and the bone weights that drive each part of the mesh.
+3. **Refinement:**
    - The user can reposition the skeleton relative to the model.
    - The user can move the skeleton without editing it, to check whether the model deforms correctly.
    - Weights can be adjusted at any time, independent of skeleton edits.
+
+## Concept-art-to-2D pipeline
+
+TODO for Claude: Finish description based on the below info
+
+- Orchestration Layer. Have Claude Opus (via Claude Code or an MCP server) send JSON payloads directly to your local ComfyUI API endpoint.
+  - Base Character & Pose Generation. Run FLUX or SDXL with ControlNet (OpenPose) and a dedicated pixel-art LoRA (such as Pixel Art XL). Opus generates a consistent character seed, then feeds sequential OpenPose skeleton frames to lock in exact proportions across every frame of a walk or attack cycle.
+  - Image-to-Video Animation (Alternative). For smoother, non-pixel-art styles, generate a single base character image and feed it into a local video model like Wan or LTX inside ComfyUI. Opus can prompt the motion, extract frames with ffmpeg, and pass them to cleanup.
+- Local Cleanup & Packing. Have Opus write and execute local Python scripts (using rembg, Pillow, and color-quantization libraries) to strip backgrounds, snap pixels to a strict grid, enforce a fixed color palette, and pack the frames into a uniform sprite sheet with a matching JSON atlas.
+
+## Concept-art-to-level(-area) pipeline
+
+TODO for Claude: Finish description based on the below info
+
+For 3D there are multiple cases:
+- LLMs:
+  - Best Overall (48GB–64GB+ VRAM / Mac Studio): Qwen3-Coder-Next (80B / 3B active MoE). Because it only activates 3B parameters per token, it generates massive JSON scene graphs or procedural placement scripts at blazing speeds while retaining the coding knowledge of an 80B model.
+  - Best for Single 24GB GPU (RTX 3090/4090/5090): Qwen3.8-27B. Fits comfortably in ~15–17 GB at 4-bit quantization. It excels at translating Opus's architectural specs into clean C#, GDScript, C++, or Python geometry scripts.
+  - Best for Strict JSON & Tool Calling (24GB GPU): Devstral Small 2 (24B). At ~13 GB (4-bit), it is specifically tuned for multi-file agentic loops and reliable function calling, making it great if Opus dispatches dozens of small tool calls to populate room props.
+  - Best Lightweight / Web 3D Specialist (8GB–16GB VRAM): Qwen3.5-4B-3D-Coder. An independent fine-tune specifically trained on 3D scene generation and Three.js/GLB assembly. It is ideal if your pipeline generates standalone web levels or exports raw .glb blockouts for Opus to inspect.
+- How to Structure the Opus → Local Pipeline. To stop a local model from hallucinating overlapping geometry or broken coordinates, keep Opus as the "Director" and the local model as the "Builder":
+  - Opus outputs the Blueprint. Have Opus generate a high-level room graph, gameplay pacing, Sightlines, and strict JSON schemas (e.g., bounding boxes, asset IDs, and connection nodes).
+  - Local LLM expands the Rooms. Feed one room or chunk at a time to the local model to populate dense prop arrays, terrain heightmap scripts, or engine-specific scene files.
+  - Enforce Grammar Constraints. Run your local model via llama.cpp, vLLM, or Outlines with JSON Schema / GBNF grammar enforcement so the local worker physically cannot output malformed coordinates or syntax errors.
+
+For 2D the suggestions are similar but:
+- Keep Local Context Windows Tight. Local models degrade in spatial accuracy and speed as the KV cache fills up. Feed the local worker only the immediate room spec, your tile legend, and the adjacent room's edge coordinates for seamless stitching.
+
+## Music Generation
+
+The music defined in the level areas can be generated using an LLM (recommended AceStep or HeartMuLa). Like the 3D model pipeline, generation can be batched.
+
+## Sound Effect Generation
+
+The music defined in the entities can be generated using an LLM (recommended Stable Audio Open, Stable Audio 3.0, MM-Audio, and AudioX). Like the 3D model pipeline, generation can be batched.
+
+## Development Iteration
+
+Development of any software is an iterative process. An LLM can take the GDD and build the game. Brikstep can use the following approaches: 
+
+- Single Low complexity LLM: One LLM is fed tasks piecemeal, asked to write tests and run them.
+- High complexity Orchestrator LLM + optional agents: One LLM is fed the GDD (suggested LLM Claude Opus 5.5 or better) and offered access to assistant agents to reduce costs
+  - Multiple Agents can be added (suggested Qwen2.5-Coder via ollama)
+
+Brikstep will build the game in increments so it is playable and testable from the start.
+It will create procedurally generated placeholder assets to be used if actual assets are not available. As the asset pipelines are run, the game will prefer the outputs of these at runtime.
+
+The current state of the game will be stored in the Design Document.
+
+### Source Control
+
+Brikstep will require using Git as version control.
+Brikstep will highly recommend publishing the repository to a remote one (Github, DevOps, Gitlab, ...).
 
 ## Status
 
