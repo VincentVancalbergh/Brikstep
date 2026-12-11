@@ -129,7 +129,9 @@ describe("Design Document Model Tests", () => {
     reParentEntity(doc, "child", "parent");
     reParentEntity(doc, "child", undefined);
     assert.equal(child.parentId, undefined);
-    assert.deepEqual(childEntities(doc), [child]);
+    // Both 'parent' and 'child' are top-level entities at this point.
+    assert.ok(childEntities(doc).includes(child), 'child should now be a top-level entity');
+    assert.ok(childEntities(doc).includes(parent), 'parent should still be a top-level entity');
   });
 });
 

@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/test/designDocument.test.ts",
+    "max_tokens": 9000,
+    "instructions": "One fix in the test 'should remove parentId from child when re-parenting to undefined', keep everything else: after the child moves to the top level, both 'parent' and 'child' are top-level entities, so childEntities(doc) correctly returns both. Replace `assert.deepEqual(childEntities(doc), [child]);` with `assert.ok(childEntities(doc).includes(child), 'child should now be a top-level entity');` and add a comment saying both entities are top level at this point."
+  }
+]
