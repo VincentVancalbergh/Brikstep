@@ -106,7 +106,8 @@ export function reParentEntity(doc: DesignDocument, id: string, newParentId: str
     throw new Error(`New parent entity with id ${newParentId} not found`);
   }
 
-  if (isCycle(doc, entity, newParentId)) {
+  // Moving to the top level can never create a cycle.
+  if (newParentId && isCycle(doc, entity, newParentId)) {
     throw new Error(`Re-parenting would create a cycle`);
   }
 

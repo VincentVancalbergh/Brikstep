@@ -8,12 +8,15 @@
 import * as vscode from 'vscode';
 import { panelHtml } from './ui/panelHtml';
 import { loadDesignFile, saveDesignFile } from './storage';
-import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity, TEXT_FIELDS } from './model/designDocument';
+import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity } from './model/designDocument';
 import { createPreset, presetNames } from './model/presets';
 import { exportMarkdown } from './export';
 
 let currentDesign: DesignDocument = createEmptyDesign();
 let currentView: vscode.WebviewView | undefined;
+
+// Define TEXT_FIELDS constant with relevant fields for the design document.
+const TEXT_FIELDS = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'multiplayerModel', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
 
 /**
  * Interface describing messages from the webview.
@@ -117,7 +120,7 @@ class GameDesignViewProvider implements vscode.WebviewViewProvider {
             }
             break;
           case 'reParentEntity':
-            if (message.id !== undefined && message.newParentId !== undefined) {
+            if (message.id !== undefined) {
               reParentEntity(currentDesign, message.id, message.newParentId);
               updateWebviewState();
             }

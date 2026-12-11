@@ -1,0 +1,17 @@
+[
+  {
+    "path": "src/model/designDocument.ts",
+    "max_tokens": 9000,
+    "instructions": "One fix, keep everything else: in reParentEntity, only run the cycle check when a new parent is given. Change `if (isCycle(doc, entity, newParentId))` to `if (newParentId && isCycle(doc, entity, newParentId))`, and add a short comment that moving to the top level can never create a cycle."
+  },
+  {
+    "path": "src/extension.ts",
+    "max_tokens": 9000,
+    "instructions": "Two fixes, keep everything else including the comments:\n1. TEXT_FIELDS does not exist in './model/designDocument'. Remove it from that import and define it in this file, above the view provider, with a comment: `const TEXT_FIELDS = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'multiplayerModel', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];`\n2. In the 'reParentEntity' case, require only message.id. The webview's top-level drop zone deliberately sends no newParentId, which means 'move to the top level'. Call reParentEntity(currentDesign, message.id, message.newParentId) whenever message.id is present."
+  },
+  {
+    "path": "src/ui/panelHtml.ts",
+    "max_tokens": 12000,
+    "instructions": "Two fixes inside the script, keep everything else (no backticks or ${ inside the script, as before):\n1. renderLevelNode only recurses into node.areas, so subareas are never shown. Use `const children = node.areas || node.subareas || [];` and recurse over children with path.concat([childIndex]). Add a comment: a level keeps its areas in 'areas', an area keeps its subareas in 'subareas'.\n2. The top-level drop zone #topLevelDrop has no listeners. In wireStaticInputs, add: dragover -> event.preventDefault(); drop -> event.preventDefault(); if draggedEntityId, send { command: 'reParentEntity', id: draggedEntityId } and set draggedEntityId = null. Comment that sending no newParentId means 'move to the top level'."
+  }
+]

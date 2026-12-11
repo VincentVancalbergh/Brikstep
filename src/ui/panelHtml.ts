@@ -341,6 +341,19 @@ export function panelHtml(nonce: string): string {
                     });
                     vscode.postMessage({ command: 'updateEntity', id: selectedEntityId, changes: { mechanics } });
                 });
+
+                // Add listeners to the top-level drop zone
+                const topLevelDrop = document.getElementById('topLevelDrop');
+                topLevelDrop.addEventListener('dragover', (event) => {
+                    event.preventDefault();
+                });
+                topLevelDrop.addEventListener('drop', (event) => {
+                    event.preventDefault();
+                    if (draggedEntityId) {
+                        vscode.postMessage({ command: 'reParentEntity', id: draggedEntityId });
+                        draggedEntityId = null;
+                    }
+                });
             }
 
             // Render levels
@@ -390,11 +403,11 @@ export function panelHtml(nonce: string): string {
                 li.appendChild(removeButton);
 
                 const ul = document.createElement('ul');
-                if (node.areas) {
-                    node.areas.forEach((area, areaIndex) => {
-                        ul.appendChild(renderLevelNode(area, path.concat([areaIndex])));
-                    });
-                }
+                // a level keeps its areas in 'areas', an area keeps its subareas in 'subareas'
+                const children = node.areas || node.subareas || [];
+                children.forEach((child, childIndex) => {
+                    ul.appendChild(renderLevelNode(child, path.concat([childIndex])));
+                });
                 li.appendChild(ul);
 
                 return li;
