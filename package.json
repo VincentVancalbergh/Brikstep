@@ -65,7 +65,22 @@
         "title": "Select Preset",
         "category": "Brikstep"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Brikstep",
+      "properties": {
+        "brikstep.ollamaHost": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "description": "Address of the Ollama server used for local models. Can be another machine on your network."
+        },
+        "brikstep.operations": {
+          "type": "object",
+          "default": {},
+          "description": "Which provider and model runs each AI operation. Edit it from the AI models section of the Brikstep sidebar."
+        }
+      }
+    }
   },
   "devDependencies": {
     "typescript": "^5.4.0",

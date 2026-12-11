@@ -11,9 +11,11 @@ import { loadDesignFile, saveDesignFile } from './storage';
 import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity } from './model/designDocument';
 import { createPreset, presetNames } from './model/presets';
 import { exportMarkdown } from './export';
+import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName } from './ai/operations';
 
 let currentDesign: DesignDocument = createEmptyDesign();
 let currentView: vscode.WebviewView | undefined;
+let ollamaModels: string[] = [];
 
 // Define TEXT_FIELDS constant with relevant fields for the design document.
 const TEXT_FIELDS = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'multiplayerModel', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
@@ -31,6 +33,20 @@ interface WebviewMessage {
   parentId?: string;
   path?: number[];
   changes?: Partial<Omit<Entity, 'id' | 'parentId'>>;
+  operation?: string;
+  provider?: string;
+  model?: string;
+}
+
+/**
+ * Reads AI settings from the user's settings.json.
+ * @returns An object containing the Ollama host and operation settings.
+ */
+function readAiSettings() {
+  const config = vscode.workspace.getConfiguration('brikstep');
+  const ollamaHost = config.get<string>('ollamaHost', 'http://localhost:11434');
+  const operations = withDefaults(config.get('operations'));
+  return { ollamaHost, operations };
 }
 
 /**
@@ -55,6 +71,8 @@ class GameDesignViewProvider implements vscode.WebviewViewProvider {
       try {
         switch (message.command) {
           case 'ready':
+            const settings = readAiSettings();
+            ollamaModels = await listOllamaModels(settings.ollamaHost);
             updateWebviewState();
             break;
           case 'setPreset':
@@ -136,6 +154,19 @@ class GameDesignViewProvider implements vscode.WebviewViewProvider {
               vscode.commands.executeCommand(message.value);
             }
             break;
+          case 'setOperation':
+            if (OPERATION_NAMES.includes(message.operation as OperationName) && PROVIDER_LABELS[message.provider as ProviderName]) {
+              const settings = readAiSettings();
+              const operations = { ...settings.operations };
+              operations[message.operation as OperationName] = { provider: message.provider as ProviderName, model: message.model ?? '' };
+              await vscode.workspace.getConfiguration('brikstep').update('operations', operations, vscode.ConfigurationTarget.Global);
+              updateWebviewState();
+            }
+            break;
+          case 'refreshModels':
+            ollamaModels = await listOllamaModels(readAiSettings().ollamaHost);
+            updateWebviewState();
+            break;
         }
       } catch (error) {
         vscode.window.showErrorMessage((error as Error).message);
@@ -184,11 +215,19 @@ function getNonce() {
  */
 function updateWebviewState() {
   if (currentView) {
+    const settings = readAiSettings();
     currentView.webview.postMessage({
       type: 'state',
       design: currentDesign,
-      presets: presetNames()
-    }); // Sends the current design document and presets to the webview.
+      presets: presetNames(),
+      ai: {
+        operations: settings.operations,
+        operationLabels: OPERATION_LABELS,
+        providerLabels: PROVIDER_LABELS,
+        ollamaModels,
+        ollamaHost: settings.ollamaHost
+      }
+    }); // Sends the current design document, presets, and AI settings to the webview.
   }
 }
 

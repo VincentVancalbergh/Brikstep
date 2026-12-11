@@ -1,0 +1,352 @@
+### FILE: src/extension.ts
+
+```typescript
+// This file is the entry point for the Brikstep VS Code extension. It handles the activation and deactivation
+// of the extension, registers commands, and provides webview views for the game design and entity pipeline.
+// The activation function is called by VS Code when certain activation events specified in package.json occur.
+// The deactivate function is called when the extension is being unloaded, allowing for cleanup.
+// This file sets up two sidebar views (Game Design and Entity Pipeline), five commands (new, open, save, export, preset),
+// and maintains an in-memory design document that is updated and persisted through these views and commands.
+
+import * as vscode from 'vscode';
+import { panelHtml } from './ui/panelHtml';
+import { loadDesignFile, saveDesignFile } from './storage';
+import { DesignDocument, Entity, createEmptyDesign, addEntity, addLevel, addArea, setMusic, removeLevelNode, updateEntity, reParentEntity, removeEntity } from './model/designDocument';
+import { createPreset, presetNames } from './model/presets';
+import { exportMarkdown } from './export';
+import { OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, withDefaults, listOllamaModels, OperationName, ProviderName } from './ai/operations';
+
+let currentDesign: DesignDocument = createEmptyDesign();
+let currentView: vscode.WebviewView | undefined;
+let ollamaModels: string[] = [];
+
+// Define TEXT_FIELDS constant with relevant fields for the design document.
+const TEXT_FIELDS = ['name', 'pitch', 'coreLoop', 'genre', 'audience', 'tone', 'perspective', 'controls', 'engine', 'multiplayerModel', 'progressionAndEconomy', 'winLoseAndSaveRules', 'storyAndWorldSetting', 'scopeAndMilestones'];
+
+/**
+ * Interface describing messages from the webview.
+ */
+interface WebviewMessage {
+  command: string;
+  field?: string;
+  value?: string;
+  name?: string;
+  id?: string;
+  newParentId?: string;
+  parentId?: string;
+  path?: number[];
+  changes?: Partial<Omit<Entity, 'id' | 'parentId'>>;
+  operation?: string;
+  provider?: string;
+  model?: string;
+}
+
+/**
+ * Reads AI settings from the user's settings.json.
+ * @returns An object containing the Ollama host and operation settings.
+ */
+function readAiSettings() {
+  const config = vscode.workspace.getConfiguration('brikstep');
+  const ollamaHost = config.get<string>('ollamaHost', 'http://localhost:11434');
+  const operations = withDefaults(config.get('operations'));
+  return { ollamaHost, operations };
+}
+
+/**
+ * A WebviewViewProvider for the Game Design view.
+ */
+class GameDesignViewProvider implements vscode.WebviewViewProvider {
+  constructor(private readonly _extensionUri: vscode.Uri) {}
+
+  /**
+   * Resolves the webview view by setting its options and HTML content, and registering message handlers.
+   * @param webviewView - The webview view to resolve.
+   */
+  resolveWebviewView(webviewView: vscode.WebviewView) {
+    webviewView.webview.options = {
+      enableScripts: true, // Enables scripts in the webview, allowing for interactive content.
+    };
+
+    const nonce = getNonce();
+    webviewView.webview.html = panelHtml(nonce); // Sets the HTML content of the webview.
+
+    const handler = async (message: WebviewMessage) => {
+      try {
+        switch (message.command) {
+          case 'ready':
+            const settings = readAiSettings();
+            ollamaModels = await listOllamaModels(settings.ollamaHost);
+            updateWebviewState();
+            break;
+          case 'setPreset':
+            currentDesign = createPreset(message.value ?? 'Blank');
+            updateWebviewState();
+            break;
+          case 'setField':
+            if (TEXT_FIELDS.includes(message.field ?? '')) {
+              (currentDesign as any)[message.field!] = message.value ?? '';
+              updateWebviewState();
+            }
+            break;
+          case 'setList':
+            if (message.field === 'designPillars' || message.field === 'globalSystems') {
+              (currentDesign as any)[message.field!] = (message.value ?? '').split('\n').map(p => p.trim()).filter(p => p.length > 0);
+              updateWebviewState();
+            }
+            break;
+          case 'addLevel':
+            if (message.name) {
+              addLevel(currentDesign, message.name);
+              updateWebviewState();
+            }
+            break;
+          case 'addArea':
+            if (message.path && message.name) {
+              addArea(currentDesign, message.path, message.name);
+              updateWebviewState();
+            }
+            break;
+          case 'setMusic':
+            if (message.path && message.value !== undefined) {
+              setMusic(currentDesign, message.path, message.value);
+              updateWebviewState();
+            }
+            break;
+          case 'removeLevelNode':
+            if (message.path) {
+              removeLevelNode(currentDesign, message.path);
+              updateWebviewState();
+            }
+            break;
+          case 'addEntity':
+            if (message.name !== undefined) {
+              const newEntity: Entity = {
+                id: Date.now().toString(36),
+                name: message.name,
+                description: '',
+                visualHints: [],
+                animations: [],
+                soundEffects: [],
+                mechanics: {},
+                parentId: message.parentId
+              };
+              addEntity(currentDesign, newEntity);
+              updateWebviewState();
+            }
+            break;
+          case 'updateEntity':
+            if (message.id && message.changes) {
+              updateEntity(currentDesign, message.id, message.changes);
+              updateWebviewState();
+            }
+            break;
+          case 'reParentEntity':
+            if (message.id !== undefined) {
+              reParentEntity(currentDesign, message.id, message.newParentId);
+              updateWebviewState();
+            }
+            break;
+          case 'removeEntity':
+            if (message.id) {
+              removeEntity(currentDesign, message.id);
+              updateWebviewState();
+            }
+            break;
+          case 'runCommand':
+            if (message.value && ['brikstep.new', 'brikstep.open', 'brikstep.save', 'brikstep.exportMarkdown'].includes(message.value)) {
+              vscode.commands.executeCommand(message.value);
+            }
+            break;
+          case 'setOperation':
+            if (OPERATION_NAMES.includes(message.operation as OperationName) && PROVIDER_LABELS[message.provider as ProviderName]) {
+              const settings = readAiSettings();
+              const operations = { ...settings.operations };
+              operations[message.operation as OperationName] = { provider: message.provider as ProviderName, model: message.model ?? '' };
+              await vscode.workspace.getConfiguration('brikstep').update('operations', operations, vscode.ConfigurationTarget.Global);
+              updateWebviewState();
+            }
+            break;
+          case 'refreshModels':
+            ollamaModels = await listOllamaModels(readAiSettings().ollamaHost);
+            updateWebviewState();
+            break;
+        }
+      } catch (error) {
+        vscode.window.showErrorMessage((error as Error).message);
+      }
+    };
+
+    const subscription = webviewView.webview.onDidReceiveMessage(handler); // Registers a message handler for messages from the webview.
+    webviewView.onDidDispose(() => {
+      subscription.dispose(); // Cleans up the message handler when the webview is disposed.
+      currentView = undefined;
+    });
+
+    currentView = webviewView;
+    updateWebviewState(); // Updates the webview state with the current design document.
+  }
+}
+
+/**
+ * A WebviewViewProvider for the Entity Pipeline view.
+ */
+class EntityPipelineViewProvider implements vscode.WebviewViewProvider {
+  /**
+   * Resolves the webview view by setting its HTML content.
+   * @param webviewView - The webview view to resolve.
+   */
+  resolveWebviewView(webviewView: vscode.WebviewView) {
+    webviewView.webview.html = `<h1>3D Entity Pipeline</h1><p>Planned and not implemented yet.</p>`;
+  }
+}
+
+/**
+ * Generates a nonce for use in Content Security Policy.
+ * @returns A random nonce string.
+ */
+function getNonce() {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}
+
+/**
+ * Updates the webview state with the current design document and presets.
+ */
+function updateWebviewState() {
+  if (currentView) {
+    const settings = readAiSettings();
+    currentView.webview.postMessage({
+      type: 'state',
+      design: currentDesign,
+      presets: presetNames(),
+      ai: {
+        operations: settings.operations,
+        operationLabels: OPERATION_LABELS,
+        providerLabels: PROVIDER_LABELS,
+        ollamaModels,
+        ollamaHost: settings.ollamaHost
+      }
+    }); // Sends the current design document, presets, and AI settings to the webview.
+  }
+}
+
+/**
+ * Registers the commands for the extension.
+ * @param context - The extension context.
+ */
+function registerCommands(context: vscode.ExtensionContext) {
+  context.subscriptions.push(
+    vscode.commands.registerCommand('brikstep.new', () => {
+      currentDesign = createEmptyDesign(); // Creates a new empty design document.
+      updateWebviewState(); // Updates the webview state.
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('brikstep.open', async () => {
+      const options: vscode.OpenDialogOptions = {
+        canSelectMany: false,
+        openLabel: 'Open',
+        filters: {
+          'Design Files': ['json'],
+        },
+      };
+
+      const fileUri = await vscode.window.showOpenDialog(options); // Shows an open dialog to select a design file.
+      if (fileUri && fileUri[0]) {
+        try {
+          currentDesign = (await loadDesignFile(fileUri[0].fsPath)).design; // Loads the selected design file.
+          updateWebviewState(); // Updates the webview state.
+        } catch (error) {
+          vscode.window.showErrorMessage(`Failed to open design file: ${(error as Error).message}`); // Shows an error message if loading fails.
+        }
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('brikstep.save', async () => {
+      const options: vscode.SaveDialogOptions = {
+        saveLabel: 'Save',
+        filters: {
+          'Design Files': ['json'],
+        },
+      };
+
+      const fileUri = await vscode.window.showSaveDialog(options); // Shows a save dialog to save the design file.
+      if (fileUri) {
+        try {
+          await saveDesignFile(fileUri.fsPath, { schemaVersion: 1, design: currentDesign }); // Saves the design file.
+          vscode.window.showInformationMessage('Design saved successfully'); // Shows a success message.
+        } catch (error) {
+          vscode.window.showErrorMessage(`Failed to save design file: ${(error as Error).message}`); // Shows an error message if saving fails.
+        }
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('brikstep.exportMarkdown', async () => {
+      const options: vscode.SaveDialogOptions = {
+        saveLabel: 'Export',
+        filters: {
+          'Markdown Files': ['md'],
+        },
+      };
+
+      const fileUri = await vscode.window.showSaveDialog(options); // Shows a save dialog to export the design as Markdown.
+      if (fileUri) {
+        try {
+          const markdownContent = exportMarkdown(currentDesign); // Exports the design as Markdown.
+          await vscode.workspace.fs.writeFile(fileUri, Buffer.from(markdownContent, 'utf8')); // Writes the Markdown content to a file.
+          vscode.window.showInformationMessage('Design exported as Markdown'); // Shows a success message.
+        } catch (error) {
+          vscode.window.showErrorMessage(`Failed to export design as Markdown: ${(error as Error).message}`); // Shows an error message if exporting fails.
+        }
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('brikstep.preset', async () => {
+      const selectedPreset = await vscode.window.showQuickPick(presetNames(), {
+        placeHolder: 'Select a preset',
+      }); // Shows a quick pick dialog to select a preset.
+      if (selectedPreset) {
+        currentDesign = createPreset(selectedPreset); // Creates a design document from the selected preset.
+        updateWebviewState(); // Updates the webview state.
+      }
+    })
+  );
+}
+
+/**
+ * Activates the extension by registering webview view providers and commands.
+ * @param context - The extension context.
+ */
+export function activate(context: vscode.ExtensionContext) {
+  const gameDesignProvider = new GameDesignViewProvider(context.extensionUri);
+  const entityPipelineProvider = new EntityPipelineViewProvider();
+
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('brikstep.gameDesign', gameDesignProvider) // Registers the Game Design view provider.
+  );
+
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('brikstep.entityPipeline', entityPipelineProvider) // Registers the Entity Pipeline view provider.
+  );
+
+  registerCommands(context); // Registers the extension commands.
+}
+
+/**
+ * Deactivates the extension.
+ */
+export function deactivate() {}
+```
+
+<!-- done: tokens=2838 seconds=430 -->

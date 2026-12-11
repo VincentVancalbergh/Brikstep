@@ -96,6 +96,13 @@ export function panelHtml(nonce: string): string {
                 background-color: var(--vscode-list-activeSelectionBackground);
                 color: var(--vscode-list-activeSelectionForeground);
             }
+            .ai-models {
+                margin-top: 20px;
+            }
+            .ai-models .note {
+                color: var(--vscode-foreground);
+                font-size: 0.9em;
+            }
         </style>
     </head>
     <body>
@@ -208,6 +215,15 @@ export function panelHtml(nonce: string): string {
                     <div id="topLevelDrop" class="drop-zone">Drop an entity here to move it to the top level</div>
                     <input type="text" id="newEntityName" placeholder="New Entity Name">
                     <button id="addEntity">Add Entity</button>
+                </div>
+
+                <!-- AI models Section -->
+                <div class="form-group ai-models">
+                    <h3>AI models</h3>
+                    <p>Choose which model runs each operation and where it runs.</p>
+                    <div id="aiOperations"></div>
+                    <datalist id="ollamaModelList"></datalist>
+                    <button id="refreshModels">Refresh models</button>
                 </div>
 
                 <!-- Actions Section -->
@@ -354,6 +370,11 @@ export function panelHtml(nonce: string): string {
                         draggedEntityId = null;
                     }
                 });
+
+                // Refresh models button
+                document.getElementById('refreshModels').addEventListener('click', () => {
+                    vscode.postMessage({ command: 'refreshModels' });
+                });
             }
 
             // Render levels
@@ -490,13 +511,72 @@ export function panelHtml(nonce: string): string {
                 }
             }
 
+            // Render AI operations
+            function renderAi(ai) {
+                const aiOperations = document.getElementById('aiOperations');
+                aiOperations.innerHTML = '';
+
+                if (ai.ollamaModels.length === 0) {
+                    const note = document.createElement('div');
+                    note.className = 'note';
+                    note.textContent = 'No local models found at ' + ai.ollamaHost + '. Is Ollama running?';
+                    aiOperations.appendChild(note);
+                    return;
+                }
+
+                const ollamaModelList = document.getElementById('ollamaModelList');
+                ollamaModelList.innerHTML = '';
+                ai.ollamaModels.forEach(model => {
+                    const option = document.createElement('option');
+                    option.value = model;
+                    option.textContent = model;
+                    ollamaModelList.appendChild(option);
+                });
+
+                for (const operation in ai.operations) {
+                    const row = document.createElement('div');
+                    row.className = 'form-group';
+
+                    const label = document.createElement('label');
+                    label.textContent = ai.operationLabels[operation];
+                    row.appendChild(label);
+
+                    const providerSelect = document.createElement('select');
+                    for (const provider in ai.providerLabels) {
+                        const option = document.createElement('option');
+                        option.value = provider;
+                        option.textContent = ai.providerLabels[provider];
+                        providerSelect.appendChild(option);
+                    }
+                    providerSelect.value = ai.operations[operation].provider;
+                    providerSelect.addEventListener('change', (event) => {
+                        if (event.target !== document.activeElement) {
+                            vscode.postMessage({ command: 'setOperation', operation, provider: event.target.value, model: ai.operations[operation].model });
+                        }
+                    });
+                    row.appendChild(providerSelect);
+
+                    const modelInput = document.createElement('input');
+                    modelInput.list = 'ollamaModelList';
+                    modelInput.value = ai.operations[operation].model;
+                    modelInput.addEventListener('change', (event) => {
+                        if (event.target !== document.activeElement) {
+                            vscode.postMessage({ command: 'setOperation', operation, provider: ai.operations[operation].provider, model: event.target.value });
+                        }
+                    });
+                    row.appendChild(modelInput);
+
+                    aiOperations.appendChild(row);
+                }
+            }
+
             // Apply state
-            function applyState(design, presets) {
-                currentDesign = design;
+            function applyState(message) {
+                currentDesign = message.design;
 
                 const presetSelect = document.getElementById('preset');
                 presetSelect.innerHTML = '';
-                presets.forEach(preset => {
+                message.presets.forEach(preset => {
                     const option = document.createElement('option');
                     option.value = preset;
                     option.textContent = preset;
@@ -507,7 +587,7 @@ export function panelHtml(nonce: string): string {
                 fields.forEach(field => {
                     const input = document.getElementById(field);
                     if (input !== document.activeElement) {
-                        input.value = design[field] || '';
+                        input.value = message.design[field] || '';
                     }
                 });
 
@@ -515,24 +595,28 @@ export function panelHtml(nonce: string): string {
                 listFields.forEach(field => {
                     const textarea = document.getElementById(field);
                     if (textarea !== document.activeElement) {
-                        textarea.value = design[field].join('\\n') || '';
+                        textarea.value = message.design[field].join('\\n') || '';
                     }
                 });
 
-                if (!design.entities.find(e => e.id === selectedEntityId)) {
+                if (!message.design.entities.find(e => e.id === selectedEntityId)) {
                     selectedEntityId = null;
                 }
 
-                renderLevels(design.levels);
-                renderEntities(design.entities);
+                renderLevels(message.design.levels);
+                renderEntities(message.design.entities);
                 renderEntityEditor();
+
+                if (message.ai) {
+                    renderAi(message.ai);
+                }
             }
 
             // Message listener for updates from the extension
             window.addEventListener('message', (event) => {
                 const message = event.data;
                 if (message.type === 'state') {
-                    applyState(message.design, message.presets);
+                    applyState(message);
                 }
             });
 
