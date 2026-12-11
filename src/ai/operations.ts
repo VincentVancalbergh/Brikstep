@@ -174,10 +174,11 @@ export function createBackend(setting: OperationSetting, ollamaHost: string): Ba
  * @returns The complete operation settings.
  */
 export function withDefaults(partial: Partial<Record<string, Partial<OperationSetting>>> | undefined): OperationSettings {
-  return {
-    ...DEFAULT_OPERATION_SETTINGS,
-    ...partial,
-  };
+  const result: OperationSettings = {} as OperationSettings;
+  for (const name of OPERATION_NAMES) {
+    result[name] = { ...DEFAULT_OPERATION_SETTINGS[name], ...(partial?.[name] ?? {}) };
+  }
+  return result;
 }
 
 // Function to list Ollama models

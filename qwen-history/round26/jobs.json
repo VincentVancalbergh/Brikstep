@@ -1,0 +1,7 @@
+[
+  {
+    "path": "src/ai/operations.ts",
+    "max_tokens": 7000,
+    "instructions": "One bug in withDefaults, keep everything else and the comments. It spreads `partial` over the defaults at the top level only, so a half-filled setting such as { draft_mechanics: { model: 'llama3' } } replaces the whole draft_mechanics entry and loses its provider (it becomes undefined). Fill in each field per operation instead: build the result by looping over OPERATION_NAMES and, for each name, return `{ ...DEFAULT_OPERATION_SETTINGS[name], ...(partial?.[name] ?? {}) }`. Ignore any keys in partial that are not operation names. Update the JSDoc comment to say that missing operations and missing fields are both filled from the defaults."
+  }
+]
