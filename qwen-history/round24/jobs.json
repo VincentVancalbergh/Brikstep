@@ -1,0 +1,13 @@
+[
+  {
+    "path": "src/test/operations.test.ts",
+    "context": ["src/ai/operations.ts"],
+    "max_tokens": 6000,
+    "instructions": "Three compile fixes, keep everything else and the comments:\n1. node:assert/strict has no assert.instanceOf. Lines 39 and 41: use `assert.ok(x instanceof OllamaBackend)` and `assert.ok(hostedBackend instanceof HostedBackend)`.\n2. Line 63: `recordedInit` is declared so TypeScript thinks it can only be null. Declare it as `let recordedInit: RequestInit | undefined;` (and the recorded url as `let recordedUrl: string | undefined;` if it has the same problem), assign it inside the fetch stub, and read the body with `JSON.parse(String(recordedInit?.body))`."
+  },
+  {
+    "path": "src/ui/panelHtml.ts",
+    "max_tokens": 13000,
+    "instructions": "One bug in renderAi, keep everything else (still no backticks or ${ inside the script). The provider <select> and model <input> change handlers wrap postMessage in `if (event.target !== document.activeElement)`. The control the user just changed always has focus, so the message is never sent and the setting never saves. Fix:\n1. Remove that condition from both change handlers so they always send setOperation.\n2. Each handler must send the current values of BOTH controls in its row: provider = providerSelect.value, model = modelInput.value (not the old values from ai.operations). Create both elements before adding the listeners so each can read the other.\n3. The 'do not overwrite the focused input' rule belongs in rendering instead: at the start of renderAi, if document.activeElement is inside #aiOperations, return without rebuilding (add a comment: rebuilding would throw away what the user is typing)."
+  }
+]

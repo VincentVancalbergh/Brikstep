@@ -36,16 +36,16 @@ describe('Operations Module Tests', () => {
 
   it('createBackend({ provider: \'ollama\', model: \'m\' }, \'http://h:1\') returns an OllamaBackend; createBackend({ provider: \'gemini\', model: \'x\' }, \'http://h:1\') returns a HostedBackend whose generate rejects with /not supported yet/', async () => {
     // Protects that createBackend returns the correct backend instance based on the provider
-    assert.instanceOf(createBackend({ provider: 'ollama', model: 'm' }, 'http://h:1'), OllamaBackend);
+    assert.ok(createBackend({ provider: 'ollama', model: 'm' }, 'http://h:1') instanceof OllamaBackend);
     const hostedBackend = createBackend({ provider: 'gemini', model: 'x' }, 'http://h:1');
-    assert.instanceOf(hostedBackend, HostedBackend);
+    assert.ok(hostedBackend instanceof HostedBackend);
     await assert.rejects(hostedBackend.generate('test'), /not supported yet/);
   });
 
   it('OllamaBackend.generate calls the right endpoint', async () => {
     // Protects that OllamaBackend.generate calls the correct API endpoint with the right parameters
-    let recordedUrl: string | null = null;
-    let recordedInit: RequestInit | null = null;
+    let recordedUrl: string | undefined = null;
+    let recordedInit: RequestInit | undefined = null;
     const stubFetch = (url: string, init: RequestInit) => {
       recordedUrl = url;
       recordedInit = init;
@@ -60,7 +60,7 @@ describe('Operations Module Tests', () => {
       const backend = new OllamaBackend('http://h:1/', 'm');
       const result = await backend.generate('hi');
       assert.strictEqual(recordedUrl, 'http://h:1/api/generate');
-      assert.deepStrictEqual(JSON.parse((recordedInit as RequestInit).body as string), { model: 'm', prompt: 'hi', stream: false });
+      assert.deepStrictEqual(JSON.parse(String(recordedInit?.body)), { model: 'm', prompt: 'hi', stream: false });
       assert.strictEqual(result, 'hello');
     } finally {
       globalThis.fetch = fetch;

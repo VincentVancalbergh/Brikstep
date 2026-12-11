@@ -514,6 +514,11 @@ export function panelHtml(nonce: string): string {
             // Render AI operations
             function renderAi(ai) {
                 const aiOperations = document.getElementById('aiOperations');
+                if (document.activeElement && aiOperations.contains(document.activeElement)) {
+                    // Do not rebuild if the user is typing in the AI section
+                    return;
+                }
+
                 aiOperations.innerHTML = '';
 
                 if (ai.ollamaModels.length === 0) {
@@ -549,20 +554,16 @@ export function panelHtml(nonce: string): string {
                         providerSelect.appendChild(option);
                     }
                     providerSelect.value = ai.operations[operation].provider;
-                    providerSelect.addEventListener('change', (event) => {
-                        if (event.target !== document.activeElement) {
-                            vscode.postMessage({ command: 'setOperation', operation, provider: event.target.value, model: ai.operations[operation].model });
-                        }
+                    providerSelect.addEventListener('change', () => {
+                        vscode.postMessage({ command: 'setOperation', operation, provider: providerSelect.value, model: modelInput.value });
                     });
                     row.appendChild(providerSelect);
 
                     const modelInput = document.createElement('input');
                     modelInput.list = 'ollamaModelList';
                     modelInput.value = ai.operations[operation].model;
-                    modelInput.addEventListener('change', (event) => {
-                        if (event.target !== document.activeElement) {
-                            vscode.postMessage({ command: 'setOperation', operation, provider: ai.operations[operation].provider, model: event.target.value });
-                        }
+                    modelInput.addEventListener('change', () => {
+                        vscode.postMessage({ command: 'setOperation', operation, provider: providerSelect.value, model: modelInput.value });
                     });
                     row.appendChild(modelInput);
 
