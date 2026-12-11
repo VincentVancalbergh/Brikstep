@@ -1,0 +1,8 @@
+[
+  {
+    "path": "src/test/operations.test.ts",
+    "context": ["src/ai/operations.ts"],
+    "max_tokens": 6000,
+    "instructions": "One compile fix, keep everything else: in the test 'OllamaBackend.generate calls the right endpoint', the two variables are typed `string | undefined` and `RequestInit | undefined` but initialised with null, which TypeScript rejects. Change both initialisers: `let recordedUrl: string | undefined;` and `let recordedInit: RequestInit | undefined;` (no `= null`). Check the rest of the file for any other `= null` on a variable whose type does not include null and fix it the same way."
+  }
+]

@@ -44,8 +44,8 @@ describe('Operations Module Tests', () => {
 
   it('OllamaBackend.generate calls the right endpoint', async () => {
     // Protects that OllamaBackend.generate calls the correct API endpoint with the right parameters
-    let recordedUrl: string | undefined = null;
-    let recordedInit: RequestInit | undefined = null;
+    let recordedUrl: string | undefined;
+    let recordedInit: RequestInit | undefined;
     const stubFetch = (url: string, init: RequestInit) => {
       recordedUrl = url;
       recordedInit = init;
