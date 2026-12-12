@@ -5,8 +5,9 @@
 
 import { describe, it } from "node:test";
 import * as assert from "node:assert/strict";
-import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, addArea, setMusic, removeLevelNode, renameLevelNode, effectiveMusic, updateEntity, removeEntity, childEntities, effectiveMechanics } from "../model/designDocument";
+import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, addArea, setMusic, removeLevelNode, renameLevelNode, effectiveMusic, updateEntity, removeEntity, childEntities, effectiveMechanics, VISUAL_TYPES } from "../model/designDocument";
 import { createPreset, presetNames } from "../model/presets";
+import { MULTIPLAYER_MODELS } from "../model/fields";
 
 describe("Design Document Model Tests", () => {
   // Protects the behavior of creating an empty design document with default values.
@@ -36,13 +37,37 @@ describe("Design Document Model Tests", () => {
   it("should create a preset design document", () => {
     const presetName = "Platformer";
     const doc = createPreset(presetName);
-    assert.equal(doc.perspective, "side-on");
+    assert.match(doc.perspective, /side-on/i);
     assert.equal(doc.multiplayerModel, "Singleplayer");
     assert.ok(doc.levels.length > 0, "There should be at least one level");
-    const playerEntity = doc.entities.find(e => e.id === "player");
-    assert.ok(playerEntity, 'Platformer preset should contain an entity with HP and lives');
-    assert.ok(playerEntity!.mechanics.HP !== undefined, "Player entity should have HP mechanics");
-    assert.ok(playerEntity!.mechanics.lives !== undefined, "Player entity should have lives mechanics");
+    const withLives = doc.entities.find(e => e.mechanics.HP !== undefined && e.mechanics.lives !== undefined);
+    assert.ok(withLives, "Platformer preset should contain an entity with HP and lives");
+  });
+
+  // Protects the rules every preset must follow, so applying one always gives a valid, useful document.
+  it("every preset except Blank is filled in and valid", () => {
+    for (const name of presetNames().filter(n => n !== "Blank")) {
+      const doc = createPreset(name);
+      const where = `preset "${name}"`;
+      assert.equal(doc.name, "", `${where}: the name is left to the user`);
+      assert.ok(doc.coreLoop.trim() !== "", `${where}: core loop`);
+      assert.ok(doc.designPillars.length >= 2, `${where}: design pillars`);
+      for (const field of ["genre", "audience", "tone", "perspective", "controls", "progressionAndEconomy", "winLoseAndSaveRules", "storyAndWorldSetting", "scopeAndMilestones"] as const) {
+        assert.ok(doc[field].trim() !== "", `${where}: ${field}`);
+      }
+      assert.ok(MULTIPLAYER_MODELS.includes(doc.multiplayerModel), `${where}: unknown multiplayer model "${doc.multiplayerModel}"`);
+      assert.ok(doc.ui.menus.length > 0 && doc.ui.hud.length > 0, `${where}: menus and HUD`);
+      assert.ok(doc.levels.length > 0 && doc.levels.every(l => l.areas.length > 0), `${where}: levels with areas`);
+      assert.ok(doc.entities.length >= 3, `${where}: at least three entities`);
+      const seen = new Set<string>();
+      for (const e of doc.entities) {
+        assert.ok(!seen.has(e.id), `${where}: duplicate id ${e.id}`);
+        assert.ok(e.parentId === undefined || seen.has(e.parentId), `${where}: ${e.id} has a parent that is not listed before it`);
+        seen.add(e.id);
+        assert.ok(e.visualType && (VISUAL_TYPES as readonly string[]).includes(e.visualType), `${where}: ${e.id} has visual type "${e.visualType}"`);
+        assert.ok(e.description.trim() !== "", `${where}: ${e.id} has no description`);
+      }
+    }
   });
 
   // Protects the behavior of creating all available presets without throwing errors.
