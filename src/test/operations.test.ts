@@ -10,8 +10,39 @@ import {
   createBackend, 
   OllamaBackend, 
   HostedBackend, 
-  listOllamaModels 
+  listOllamaModels,
+  checkOllama
 } from "../ai/operations";
+import { CancelledError } from "../errors";
+
+/** A fake Response whose body streams the given lines, the way Ollama streams an answer. */
+function streamResponse(lines: string[]) {
+  const encoder = new TextEncoder();
+  return {
+    ok: true,
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        // Split one line across two chunks, as a real network may do.
+        const all = lines.join('\n') + '\n';
+        const middle = Math.floor(all.length / 2);
+        controller.enqueue(encoder.encode(all.slice(0, middle)));
+        controller.enqueue(encoder.encode(all.slice(middle)));
+        controller.close();
+      },
+    }),
+  };
+}
+
+/** A fake fetch for Ollama: /api/tags lists model "m", /api/generate streams "hel" + "lo". */
+function fakeOllama(calls: { url: string; init?: RequestInit }[]) {
+  return (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (url.endsWith('/api/tags')) {
+      return Promise.resolve({ ok: true, json: async () => ({ models: [{ name: 'm:latest' }] }) });
+    }
+    return Promise.resolve(streamResponse([JSON.stringify({ response: 'hel', done: false }), JSON.stringify({ response: 'lo', done: true })]));
+  };
+}
 
 describe('Operations Module Tests', () => {
   it('DEFAULT_OPERATION_SETTINGS has an entry for every name in OPERATION_NAMES', () => {
@@ -42,26 +73,48 @@ describe('Operations Module Tests', () => {
     await assert.rejects(hostedBackend.generate('test'), /not supported yet/);
   });
 
-  it('OllamaBackend.generate calls the right endpoint', async () => {
-    // Protects that OllamaBackend.generate calls the correct API endpoint with the right parameters
-    let recordedUrl: string | undefined;
-    let recordedInit: RequestInit | undefined;
-    const stubFetch = (url: string, init: RequestInit) => {
-      recordedUrl = url;
-      recordedInit = init;
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({ response: 'hello' })
-      });
-    };
-
-    globalThis.fetch = stubFetch as unknown as typeof fetch;
+  it('OllamaBackend.generate checks Ollama once, then streams the answer and reports progress', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    globalThis.fetch = fakeOllama(calls) as unknown as typeof fetch;
     try {
       const backend = new OllamaBackend('http://h:1/', 'm');
-      const result = await backend.generate('hi');
-      assert.strictEqual(recordedUrl, 'http://h:1/api/generate');
-      assert.deepStrictEqual(JSON.parse(String(recordedInit?.body)), { model: 'm', prompt: 'hi', stream: false });
-      assert.strictEqual(result, 'hello');
+      const progress: string[] = [];
+      assert.strictEqual(await backend.generate('hi', { onText: t => progress.push(t) }), 'hello');
+      assert.deepStrictEqual(calls.map(c => c.url), ['http://h:1/api/tags', 'http://h:1/api/generate']);
+      assert.deepStrictEqual(JSON.parse(String(calls[1].init?.body)), { model: 'm', prompt: 'hi', stream: true });
+      assert.strictEqual(progress[progress.length - 1], 'hello');
+      // A second call skips the check.
+      await backend.generate('again');
+      assert.strictEqual(calls.filter(c => c.url.endsWith('/api/tags')).length, 1);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+
+  it('checkOllama explains an unreachable server, a timeout and a missing model', async () => {
+    try {
+      globalThis.fetch = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
+      await assert.rejects(checkOllama('http://h:1', 'm'), /not reachable at http:\/\/h:1/);
+      globalThis.fetch = (() => Promise.reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' }))) as unknown as typeof fetch;
+      await assert.rejects(checkOllama('http://h:1', 'm'), /did not answer within 10 seconds/);
+      globalThis.fetch = fakeOllama([]) as unknown as typeof fetch;
+      await assert.rejects(checkOllama('http://h:1', 'other'), /"other" is not installed/);
+      await checkOllama('http://h:1', 'm');
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+
+  it('OllamaBackend.generate turns a cancelled request into CancelledError', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fake = fakeOllama(calls);
+    globalThis.fetch = ((url: string, init?: RequestInit) => url.endsWith('/api/generate')
+      ? Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      : fake(url, init)) as unknown as typeof fetch;
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(new OllamaBackend('http://h:1', 'm').generate('hi', { signal: controller.signal }), CancelledError);
     } finally {
       globalThis.fetch = fetch;
     }

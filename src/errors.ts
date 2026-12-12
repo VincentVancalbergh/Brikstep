@@ -32,6 +32,13 @@ export class AiError extends BrikstepError {}
 /** ComfyUI failed, was unreachable, or returned no image. */
 export class ComfyError extends BrikstepError {}
 
+/** The user cancelled a long-running action. Not a failure: callers stop quietly. */
+export class CancelledError extends BrikstepError {
+  constructor() {
+    super('Cancelled.');
+  }
+}
+
 /** Turns anything that was thrown into a readable sentence. */
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) { return error.message; }

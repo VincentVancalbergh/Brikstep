@@ -177,7 +177,15 @@ The Game Design UI provides the core definition of the game. It opens in the cen
 
 ### GDD Import
 
-Add a way to import an existing document by letting an AI parse it into the Brikstep format. The choice of AI is again configurable in the same way.
+Import turns existing design notes into the Brikstep format with an AI model. The model is chosen like the other AI operations ("Import design document").
+
+- **Several files:** the user can select one or more files at once, for example notes spread over separate documents.
+- **Merging, not replacing:** each file is converted on its own and then merged into the open design document by Brikstep itself, not by the AI. Empty fields are filled in, list items that are missing are added, and levels, areas and entities are matched by name: new ones are added and matching ones are completed. Text the user already wrote is never overwritten silently: where an imported field differs, the user ticks which fields should take the imported text. Importing files one at a time therefore builds up one document.
+- **Long files:** a file too long for the model's context is split into parts, preferably at its headings, and each part is imported separately.
+- **Imperfect answers:** lines of the model's answer that do not fit the format are not thrown away but kept in an "Import notes" section at the end of the document, to be moved by hand. Text the model copied from the format template is removed.
+- **Progress and cancelling:** the progress notification shows the file and part being converted, how much text the model has written, which section it is writing and the time spent. Cancel stops the conversion; parts already converted can still be merged.
+- **Fast failure:** before converting anything, Brikstep checks within ten seconds that Ollama is running and has the chosen model installed.
+- One confirmation shows what the import fills in, adds and would change, and the whole import is undone with a single Ctrl+Z.
 
 ### Presets
 

@@ -1,0 +1,143 @@
+/**
+ * The text side of GDD Import: the instruction sent to the AI model, and reading its answer back.
+ * Kept apart from the VS Code code in workflows/importDocument.ts so it can be tested and tried
+ * without VS Code.
+ */
+
+import { createEmptyDesign, DesignDocument, Area } from '../model/designDocument';
+import { parseGdd, serializeGdd } from './markdown';
+import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
+import { AiError, GddParseError } from '../errors';
+
+/** The heading of the section where lines that did not fit the format are kept. */
+export const IMPORT_NOTES_HEADING = 'Import notes';
+
+/** The result of reading an answer: the design, and how many lines had to be moved to "Import notes". */
+export interface ImportAnswer {
+  design: DesignDocument;
+  movedLines: number;
+}
+
+/**
+ * Turns the model's answer into a design document.
+ *
+ * Smaller models often get a detail of the format wrong (an extra property, text where a list
+ * belongs). Instead of throwing the whole answer away, each line the parser complains about is
+ * taken out and kept in a final "## Import notes" section, and the rest is read again. So no
+ * information is lost, and the user can move those lines to the right place by hand.
+ * Throws a friendly AiError only when the answer cannot be read even then.
+ */
+export function readImportAnswer(answer: string, where: string): ImportAnswer {
+  // Models often wrap their answer in a ``` code block; take what is inside.
+  const fenced = /```(?:markdown|md)?\s*\n([\s\S]*?)\n```/.exec(answer);
+  const lines = (fenced ? fenced[1] : answer).trim().split('\n');
+  const moved: string[] = [];
+  // Each round removes one line, so this always ends; the limit only guards against surprises.
+  for (let round = 0; round < 500; round++) {
+    const text = withImportNotes(lines, moved);
+    try {
+      return { design: clean(parseGdd(text)), movedLines: moved.length };
+    } catch (error) {
+      const line = error instanceof GddParseError ? error.line : undefined;
+      // Only lines of the answer itself can be moved (not the title, and not the notes added here).
+      if (!line || line < 2 || line > lines.length) {
+        const reason = error instanceof GddParseError ? error.message : String(error);
+        throw new AiError(`The model's answer is not a valid design document (${reason}).`, `The model's answer for ${where} was:\n${lines.join('\n')}`);
+      }
+      const [removed] = lines.splice(line - 1, 1);
+      if (removed.trim() && !isPlaceholder(removed.replace(/^[\s\-*#]+/, ''))) { moved.push(removed); }
+    }
+  }
+  throw new AiError("The model's answer is not a valid design document.", `The model's answer for ${where} was:\n${lines.join('\n')}`);
+}
+
+/** The answer's lines plus, when needed, a final section holding the lines that were taken out. */
+function withImportNotes(lines: string[], moved: string[]): string {
+  if (moved.length === 0) { return lines.join('\n'); }
+  // Headings become bold text, so they stay inside this section instead of starting new ones.
+  const kept = moved.map(l => l.replace(/^\s*#+\s*(.*)$/, '**$1**'));
+  return [...lines, '', `## ${IMPORT_NOTES_HEADING}`, '', ...kept].join('\n');
+}
+
+/** Removes what the model copied from the template: placeholders and the example level, area and entity. */
+function clean(design: DesignDocument): DesignDocument {
+  if (design.name === TEMPLATE_NAME || isPlaceholder(design.name)) { design.name = ''; }
+  for (const field of SIMPLE_FIELDS) {
+    const value = getField(design, field.key);
+    setField(design, field.key, Array.isArray(value) ? value.filter(v => !isPlaceholder(v)) : isPlaceholder(value) ? '' : value);
+  }
+  const real = (name: string) => !/^example (level|area|entity)$/i.test(name.trim()) && !isPlaceholder(name);
+  const cleanAreas = (areas: Area[]): Area[] => areas.filter(a => real(a.name)).map(a => ({ ...a, subareas: cleanAreas(a.subareas) }));
+  design.levels = design.levels.filter(l => real(l.name)).map(l => ({ ...l, areas: cleanAreas(l.areas) }));
+  const dropMusic = (node: { music?: string }) => { if (node.music !== undefined && isPlaceholder(node.music)) { delete node.music; } };
+  const walk = (areas: Area[]) => areas.forEach(a => { dropMusic(a); walk(a.subareas); });
+  design.levels.forEach(l => { dropMusic(l); walk(l.areas); });
+
+  const removed = new Set(design.entities.filter(e => !real(e.name)).map(e => e.id));
+  design.entities = design.entities.filter(e => !removed.has(e.id));
+  for (const e of design.entities) {
+    if (e.parentId && removed.has(e.parentId)) { delete e.parentId; }
+    if (isPlaceholder(e.description)) { e.description = ''; }
+    e.visualHints = e.visualHints.filter(v => !isPlaceholder(v));
+    e.animations = e.animations.filter(v => !isPlaceholder(v));
+    e.soundEffects = e.soundEffects.filter(v => !isPlaceholder(v));
+    for (const [key, value] of Object.entries(e.mechanics)) {
+      if (isPlaceholder(key) || isPlaceholder(String(value))) { delete e.mechanics[key]; }
+    }
+  }
+
+  // Extra sections: drop placeholder lines, and sections left with only their heading.
+  const sections = (design.extraSections ?? [])
+    .map(section => section.split('\n').filter(line => !isPlaceholder(line.replace(/^[\s\-*]+/, ''))).join('\n').trim())
+    .filter(section => section.split('\n').slice(1).some(line => line.trim() !== ''));
+  if (sections.length > 0) { design.extraSections = sections; } else { delete design.extraSections; }
+  return design;
+}
+
+/** The instruction for the model: the exact format (shown as an almost empty template) and the notes. */
+export function buildImportPrompt(source: string, file: string, index: number, count: number): string {
+  return [
+    'Convert the game design notes below into a design document in EXACTLY the Markdown format of the template.',
+    'Rules:',
+    '- Use the same headings, in the same order, spelled exactly the same. Keep every "## " section, even if it stays empty.',
+    '- Replace every <placeholder> with what the notes say. Leave a section empty when the notes say nothing about it. Never invent content, and do not copy the template\'s example level and entity.',
+    count > 1
+      ? `- These notes are part ${index} of ${count} of the file "${file}"; the other parts are converted separately, so most sections will stay empty.`
+      : `- These notes come from the file "${file}"; other files may be converted separately, so leaving sections empty is normal.`,
+    '- Lists are "- item" bullets. Each entity is a "### " heading under "## Entities", followed by "- **ID:** short-id", optionally "- **Parent:** parent-id", and its "#### " sub-headings.',
+    '- Levels are "### " headings under "## Levels"; their areas are "#### " headings below them, and "##### " for areas inside areas. Only add areas the notes name.',
+    '- The only property a level or area may have is "- **Music:** ...". Put any other description of a level or area in the final "## Notes" section.',
+    '- Information that fits no heading goes into a final "## Notes" section.',
+    '- Reply with the Markdown document only.',
+    '',
+    '=== TEMPLATE ===',
+    template(),
+    '=== NOTES TO CONVERT ===',
+    source,
+  ].join('\n');
+}
+
+/** The placeholder title in the template; an answer that keeps it has no game name. */
+const TEMPLATE_NAME = 'Game name from the notes';
+
+/** An almost empty design document with one example level and entity, so the model sees every heading. */
+function template(): string {
+  const design = createEmptyDesign();
+  design.name = TEMPLATE_NAME;
+  // Every field shows a placeholder, so the model sees that it may fill it in.
+  for (const field of SIMPLE_FIELDS) {
+    const hint = `<${field.label}, if the notes mention it>`;
+    setField(design, field.key, field.kind === 'list' ? [hint] : hint);
+  }
+  design.levels = [{ name: 'Example level', music: 'Music description', areas: [{ name: 'Example area', subareas: [] }] }];
+  design.entities = [{
+    id: 'example-entity', name: 'Example entity', description: 'What the entity is and does.',
+    visualHints: ['How it looks'], animations: ['walk'], soundEffects: ['footsteps'], mechanics: { HP: 10 },
+  }];
+  return serializeGdd(design);
+}
+
+/** True for a template placeholder like "<Tone, if the notes mention it>". */
+function isPlaceholder(text: string): boolean {
+  return /^<.*>$/.test(text.trim());
+}

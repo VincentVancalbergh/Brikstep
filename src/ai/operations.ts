@@ -6,7 +6,18 @@
 // The OllamaBackend communicates with Ollama's /api/generate endpoint to generate responses.
 // The HostedBackend is a placeholder for other AI services like Claude Code, Codex, Copilot, and Gemini.
 
-import { AiError } from '../errors';
+import { AiError, CancelledError } from '../errors';
+
+/** How long the quick "is Ollama there?" check may take before Brikstep gives up. */
+export const OLLAMA_CHECK_TIMEOUT_MS = 10000;
+
+/** Optional extras for Backend.generate. */
+export interface GenerateOptions {
+  /** Called again and again while the answer comes in, with all the text received so far. */
+  onText?: (textSoFar: string) => void;
+  /** Lets the caller stop the generation, for example when the user presses Cancel. */
+  signal?: AbortSignal;
+}
 
 // Define the backends
 /**
@@ -16,9 +27,40 @@ export interface Backend {
   /**
    * Generates a response based on the given prompt.
    * @param prompt - The input prompt for the backend to generate a response.
+   * @param options - Optional progress callback and cancel signal.
    * @returns A promise that resolves to the generated response.
    */
-  generate(prompt: string): Promise<string>;
+  generate(prompt: string, options?: GenerateOptions): Promise<string>;
+}
+
+/**
+ * Checks quickly that Ollama answers at `host` and has `model` installed, so a missing server or
+ * model is reported within seconds instead of after a long wait. Asking for the list of installed
+ * models normally takes well under a second; after OLLAMA_CHECK_TIMEOUT_MS the check gives up.
+ * @throws AiError with a friendly explanation when Ollama is unreachable or the model is missing.
+ */
+export async function checkOllama(host: string, model: string): Promise<void> {
+  const base = host.replace(/\/$/, '');
+  let response: Response;
+  try {
+    // AbortSignal.timeout cancels the request automatically when the time is up.
+    response = await fetch(base + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    throw new AiError(timedOut
+      ? `Ollama at ${host} did not answer within ${OLLAMA_CHECK_TIMEOUT_MS / 1000} seconds. Is it running, and is the address in the Brikstep settings right?`
+      : `Ollama is not reachable at ${host}. Is it running?`, String((error as { cause?: unknown }).cause ?? error));
+  }
+  if (!response.ok) {
+    throw new AiError(`Ollama at ${host} answered with an error (${response.status}).`, await response.text());
+  }
+  const data = (await response.json()) as { models?: { name: string }[] };
+  const names = (data.models ?? []).map(m => m.name);
+  // "qwen2.5-coder" means the same model as "qwen2.5-coder:latest".
+  if (!names.some(name => name === model || name === `${model}:latest`)) {
+    throw new AiError(`The model "${model}" is not installed in Ollama. Install it with "ollama pull ${model}", or choose another model in the AI model settings.`,
+      `Installed models: ${names.join(', ') || '(none)'}`);
+  }
 }
 
 /**
@@ -28,6 +70,8 @@ export class OllamaBackend implements Backend {
   private host: string;
   private model: string;
   private contextTokens?: number;
+  /** Remembers a successful checkOllama, so a bulk run checks only once. */
+  private checked = false;
 
   /**
    * Constructs a new OllamaBackend instance.
@@ -44,32 +88,61 @@ export class OllamaBackend implements Backend {
 
   /**
    * Generates a response based on the given prompt.
+   *
+   * First a quick check (checkOllama) makes sure Ollama is there. Then the answer is requested as
+   * a stream: Ollama sends it in small pieces while the model writes. That lets the caller show
+   * progress, and it avoids the 5-minute limit Node's fetch has on waiting for the first reply,
+   * which a long answer from a local model can easily exceed.
    * @param prompt - The input prompt for the backend to generate a response.
+   * @param options - Optional progress callback and cancel signal.
    * @returns A promise that resolves to the generated response.
    */
-  async generate(prompt: string): Promise<string> {
-    const body: Record<string, unknown> = { model: this.model, prompt, stream: false };
+  async generate(prompt: string, options: GenerateOptions = {}): Promise<string> {
+    if (!this.checked) {
+      await checkOllama(this.host, this.model);
+      this.checked = true;
+    }
+    const body: Record<string, unknown> = { model: this.model, prompt, stream: true };
     if (this.contextTokens) { body.options = { num_ctx: this.contextTokens }; }
-    let response: Response;
+    let text = '';
     try {
-      response = await fetch(this.host.replace(/\/$/, '') + '/api/generate', {
+      const response = await fetch(this.host.replace(/\/$/, '') + '/api/generate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: options.signal,
       });
-    } catch {
-      throw new AiError(`Ollama is not reachable at ${this.host}. Is it running?`);
+      if (!response.ok) {
+        // Ollama explains problems such as an unknown model name in the response text.
+        throw new AiError(`Ollama could not run the model "${this.model}". See the Brikstep output for details.`, await response.text());
+      }
+      // The stream is a series of lines, each a small JSON object: {"response": "next words", "done": false}.
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let pending = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) { break; }
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split('\n');
+        pending = lines.pop()!;   // the last piece may be an unfinished line; keep it for the next round
+        for (const line of lines) {
+          if (!line.trim()) { continue; }
+          const part = JSON.parse(line) as { response?: string; error?: string };
+          if (part.error) { throw new AiError(`Ollama stopped with an error while running "${this.model}".`, part.error); }
+          text += part.response ?? '';
+        }
+        options.onText?.(text);
+      }
+    } catch (error) {
+      if (error instanceof AiError) { throw error; }
+      if (options.signal?.aborted) { throw new CancelledError(); }
+      // The quick check passed, so Ollama was running: the connection broke or timed out later.
+      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
+      throw new AiError(`The connection to Ollama was lost while "${this.model}" was answering. Is Ollama still running?`,
+        `${cause?.code ?? ''} ${cause?.message ?? String(error)}`.trim());
     }
-
-    if (!response.ok) {
-      // Ollama explains problems such as an unknown model name in the response text.
-      throw new AiError(`Ollama could not run the model "${this.model}". See the Brikstep output for details.`, await response.text());
-    }
-
-    const data = (await response.json()) as { response: string };
-    return data.response;
+    return text;
   }
 }
 
@@ -93,7 +166,7 @@ export class HostedBackend implements Backend {
    * @returns A promise that resolves to the generated response.
    * @throws An error indicating that the method is not implemented.
    */
-  async generate(_prompt: string): Promise<string> {
+  async generate(_prompt: string, _options?: GenerateOptions): Promise<string> {
     throw new AiError(PROVIDER_LABELS[this.provider] + ' is not supported yet. Choose Ollama for this operation in the AI model settings.');
   }
 }
@@ -206,7 +279,7 @@ export function withDefaults(partial: Partial<Record<string, Partial<OperationSe
  */
 export async function listOllamaModels(ollamaHost: string): Promise<string[]> {
   try {
-    const response = await fetch(ollamaHost.replace(/\/$/, '') + '/api/tags');
+    const response = await fetch(ollamaHost.replace(/\/$/, '') + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -226,7 +299,7 @@ export async function listOllamaModels(ollamaHost: string): Promise<string[]> {
 export async function unloadOllamaModels(ollamaHost: string): Promise<string[]> {
   const host = ollamaHost.replace(/\/$/, '');
   try {
-    const response = await fetch(host + '/api/ps');
+    const response = await fetch(host + '/api/ps', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
     const data = (await response.json()) as { models?: { name: string }[] };
     const names = (data.models ?? []).map(m => m.name);
     for (const name of names) {

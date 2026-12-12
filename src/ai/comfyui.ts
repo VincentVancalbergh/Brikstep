@@ -213,7 +213,8 @@ export class ComfyClient {
    */
   async isAvailable(): Promise<boolean> {
     try {
-      const response = await fetch(`${this.host}/system_stats`);
+      // Gives up after 10 seconds, so an unreachable address is reported quickly.
+      const response = await fetch(`${this.host}/system_stats`, { signal: AbortSignal.timeout(10000) });
       return response.ok;
     } catch {
       return false;
