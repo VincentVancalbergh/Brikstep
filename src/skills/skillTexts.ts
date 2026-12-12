@@ -1,0 +1,282 @@
+/**
+ * The Agent Skills Brikstep writes for other AI assistants (Claude Code, GitHub Copilot and any
+ * other tool that reads skills): folders with a SKILL.md file that teach an assistant how to
+ * edit a design document and help with the workflows without breaking Brikstep's parser.
+ *
+ * A skill is a folder: SKILL.md starts with a short header (its name, and a description that tells
+ * the assistant when to use it), followed by instructions. Each skill here also gets a copy of the
+ * checker script (scripts/check-gdd.js, built from src/tools/checkGdd.ts), so the assistant can
+ * check its own edits with Brikstep's real parser.
+ *
+ * The texts are built from the same lists the parser and the UI use (sections, sub-headings,
+ * visual types, operations, workflow markers), so a skill written by a newer Brikstep always
+ * matches that Brikstep's format.
+ *
+ * This file does not import VS Code, so it is unit tested.
+ */
+
+import { createEmptyDesign, VISUAL_TYPES } from '../model/designDocument';
+import { GDD_SECTIONS } from '../model/fields';
+import { serializeGdd, UNTITLED } from '../gdd/markdown';
+import { OPERATION_LABELS } from '../ai/operations';
+import { IMAGE_OPERATION_LABELS, IMAGE_STEP_IO } from '../ai/imageOperations';
+import { INPUT_TITLES } from '../ai/customWorkflow';
+import { IMPORT_NOTES_HEADING } from '../gdd/importPrompt';
+
+/** One file of a skill, relative to the skills folder: "brikstep-design-document/SKILL.md". */
+export interface SkillFile {
+  path: string;
+  content: string;
+}
+
+export const SKILL_NAMES = ['brikstep-design-document', 'brikstep-workflows'] as const;
+
+/** Where the checker script goes inside each skill folder. */
+export const CHECKER_PATH = 'scripts/check-gdd.js';
+
+/** The SKILL.md files. The checker script is added by the caller, which knows where it is built. */
+export function skillFiles(): SkillFile[] {
+  return [
+    { path: `${SKILL_NAMES[0]}/SKILL.md`, content: designDocumentSkill() },
+    { path: `${SKILL_NAMES[1]}/SKILL.md`, content: workflowsSkill() },
+  ];
+}
+
+/** The header every SKILL.md starts with. */
+function header(name: string, description: string): string {
+  return ['---', `name: ${name}`, `description: ${description}`, '---', ''].join('\n');
+}
+
+const GENERATED = '_Written by Brikstep (AI models tab, "Create AI skills"). Create them again after updating Brikstep, so they match its format._';
+
+/** How to run the checker from the project folder. */
+function checkCommand(skill: string, file: string): string {
+  return `node <skills folder>/${skill}/${CHECKER_PATH} ${file}`;
+}
+
+/** A small document that shows every part of the format. */
+function exampleDocument(): string {
+  const doc = createEmptyDesign();
+  doc.name = 'Slime Kingdom';
+  doc.pitch = 'A slime absorbs what it touches and builds a kingdom from it.';
+  doc.designPillars = ['Readable difficulty', 'Exploration over combat'];
+  doc.genre = '2D platformer';
+  doc.ui = { menus: ['Main menu', 'Pause menu'], hud: ['Health bar'] };
+  doc.levels = [
+    { id: 'forest', name: 'Forest', kind: 'Region', music: 'Calm woodwinds', properties: { Climate: 'damp' } },
+    { id: 'clearing', name: 'Clearing', parentId: 'forest', kind: 'Area', description: 'A sunny glade with the first save point.' },
+    { id: 'cave', name: 'Cave', parentId: 'clearing', kind: 'Room', music: 'Dripping water', properties: { Light: 'dark' } },
+  ];
+  doc.entities = [
+    { id: 'enemy', name: 'Enemy', description: 'Anything that hurts the slime.', visualHints: [], animations: ['hurt', 'die'], soundEffects: [], mechanics: { HP: 10, damage: 1 } },
+    { id: 'bat', name: 'Cave bat', parentId: 'enemy', visualType: '2D sprite (image to video)', description: 'Swoops at the slime in dark rooms.',
+      visualHints: ['Purple wings', 'Glowing eyes'], animations: ['fly', 'swoop'], soundEffects: ['screech'], mechanics: { HP: 4, speed: 'fast' },
+      conceptArt: {
+        prompts: [{ value: 'a small purple cave bat with glowing eyes, game concept art', chosen: true }, { value: 'a cute bat', chosen: false }],
+        conceptImages: [{ value: 'assets/bat/concept-1734000000000-42.png', chosen: true }],
+        crop: { x: 40, y: 32, width: 400, height: 520 },
+        tPoses: [],
+      } },
+  ];
+  return serializeGdd(doc);
+}
+
+function designDocumentSkill(): string {
+  const sections = GDD_SECTIONS.map(s => {
+    if (s.field) { return `- \`## ${s.heading}\`: ${s.field.kind === 'list' ? 'a list' : 'free text'}. ${s.field.hint}`; }
+    if (s.subfields) {
+      return `- \`## ${s.heading}\`: no text of its own, only these sub-headings:\n${s.subfields.map(f => `  - \`### ${f.label}\`: ${f.kind === 'list' ? 'a list' : 'free text'}. ${f.hint}`).join('\n')}`;
+    }
+    return `- \`## ${s.heading}\`: the ${s.tree} tree (see below).`;
+  }).join('\n');
+
+  return header('brikstep-design-document',
+    'Read and edit a Brikstep game design document (a *.gdd.md file) without breaking its format. Use whenever you create, change, restructure or review a .gdd.md file, or add levels, entities, mechanics or other design content to it.') + `
+# Editing a Brikstep game design document
+
+A Brikstep game design document (GDD) is a Markdown file whose name ends in \`.gdd.md\`. The Brikstep VS Code extension shows it as a form (the Game Design tab) and reads it with a strict parser. When the parser cannot read the file, the form shows nothing but the error, so **every edit must keep the format below exactly**. The parser never drops anything silently: what it does not understand is an error, with a line number.
+
+${GENERATED}
+
+## Always check your edit
+
+After every change, run Brikstep's own parser on the file:
+
+\`\`\`
+${checkCommand('brikstep-design-document', 'path/to/game.gdd.md')}
+\`\`\`
+
+\`<skills folder>\` is the folder this skill is in (for example \`.claude/skills\`). The script needs only Node.js. It prints \`OK\` with a short summary, or \`file:line: what is wrong\` and exits with code 1. Fix every error before you finish.
+
+If the document is open in VS Code with unsaved changes, ask the user to save it first, so your edit and theirs do not overwrite each other.
+
+## Layout
+
+The file starts with one title line, \`# <game name>\` (\`# ${UNTITLED}\` when the game has no name yet). Then come these \`## \` sections, **in this order and spelled exactly like this** (upper and lower case do not matter). Each appears at most once; a section may be left out or left empty.
+
+${sections}
+
+Any other \`## \` section (for example \`## Notes\`) is allowed: Brikstep keeps it unchanged at the end of the file. Use one for information that fits nowhere else, rather than bending a known section. A \`## ${IMPORT_NOTES_HEADING}\` section holds lines an import could not place; moving them to the right places and then deleting the section is a welcome clean-up.
+
+### Text and lists
+
+- **Free text:** ordinary paragraphs. A line may not start with \`#\` (it would become a heading); write \`\\#\` instead. Headings inside free text are not allowed.
+- **Lists:** only \`- item\` bullets, one item per bullet. A line that is not a bullet continues the bullet above it. Text before the first bullet is an error.
+- No text directly under a section that only has sub-headings (such as \`## Genre, audience and tone\`).
+
+## Levels and entities: two trees
+
+Levels and entities are trees stored the same way: one \`### <name>\` heading per item, listed one after another under \`## Levels\` or \`## Entities\`, never nested deeper. The tree is made with properties right under the heading:
+
+- \`- **ID:** <id>\`: required and unique within its tree. Use lowercase words joined by hyphens (\`cave-bat\`).
+- \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
+- The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
+
+**Never change the ID of an existing item**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead.
+
+### A level
+
+A level is any place: a world, a continent, a city, a house, a room... Places inside other places use Parent, as deep as needed.
+
+- Properties (only these): \`ID\`, \`Parent\`, \`Kind\` (free words, such as City or Room), \`Music\`.
+- Optional sub-headings (only these, each at most once): \`#### Description\` (free text) and \`#### Properties\` (\`- name: value\` bullets, such as \`- Climate: cold\`).
+- A place without Music plays the music of the nearest place around it that has some. Properties are inherited from the places around it; a place overrides one by giving it again.
+
+### An entity
+
+Every character, enemy, item and object.
+
+- Properties (only these): \`ID\`, \`Parent\`, \`Visual type\`. The visual type must be one of: ${VISUAL_TYPES.map(v => `\`${v}\``).join(', ')}.
+- Sub-headings, in this order: \`#### Description\` (free text), \`#### Visual hints\`, \`#### Animations\`, \`#### Sound effects\` (lists), \`#### Mechanics\` (\`- name: value\` bullets; numbers are written plainly, such as \`- HP: 100\`).
+- An entity inherits the mechanics of its parents and overrides one by giving it again.
+- \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
+- \`#### Concept art\` is written by Brikstep's concept art workflow; see the brikstep-workflows skill before touching it.
+
+## Example
+
+\`\`\`markdown
+${exampleDocument().trim()}
+\`\`\`
+
+## Things that break the parser
+
+- A \`## \` heading misspelled or in the wrong order, a section twice, or a \`### \` heading under a section that does not have it.
+- Nesting levels or entities as \`#### \` headings instead of using Parent.
+- Two items with the same ID, a Parent that does not exist, or a loop of parents.
+- Any property other than the ones listed (put extra information in the description instead).
+- A mechanic or level property without \`name: value\`.
+- Text directly under \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
+- More than one ticked \`[x]\` in one concept art list.
+`;
+}
+
+function workflowsSkill(): string {
+  const operations = Object.entries(OPERATION_LABELS).map(([key, label]) => `\`${key}\` (${label})`).join(', ');
+  const imageSteps = Object.entries(IMAGE_OPERATION_LABELS).map(([key, label]) => {
+    const io = IMAGE_STEP_IO[key as keyof typeof IMAGE_STEP_IO];
+    const inputs = [...io.needs.map(i => `${i} (needed)`), ...io.optional.map(i => `${i} (optional)`)].join(', ');
+    return `- \`${key}\`, ${label}: fills in ${inputs}; makes ${io.produces === 'mesh' ? 'a 3D model (Save GLB node)' : 'an image (Save Image node)'}.`;
+  }).join('\n');
+
+  return header('brikstep-workflows',
+    "Help with the Brikstep workflows of a game project: the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
+# Helping with the Brikstep workflows
+
+Brikstep is a VS Code extension that takes a game from a design document to assets. The design document (\`*.gdd.md\`) is the centre of everything; its format is described in the **brikstep-design-document** skill, which you must follow for every edit of a \`.gdd.md\` file. Brikstep itself runs the AI models and ComfyUI; your part is the text the user reviews and steers.
+
+${GENERATED}
+
+Check every file you change with Brikstep's parser:
+
+\`\`\`
+${checkCommand('brikstep-workflows', 'path/to/game.gdd.md')}
+${checkCommand('brikstep-workflows', 'path/to/game.import-2026-01-01-1200.merge.json')}
+\`\`\`
+
+## Files of a project
+
+- \`<game>.gdd.md\`: the design document.
+- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`. Never rename or move them: the design document refers to them by path.
+- \`<game>.import-<date>-<time>.merge.json\`: merge proposals written by GDD Import.
+- \`comfyui/*.json\` (by convention): custom ComfyUI workflows.
+- \`.vscode/settings.json\`: Brikstep's AI model choices.
+
+## Concept art pipeline
+
+Per entity, the design document keeps the pipeline's results under \`#### Concept art\`:
+
+\`\`\`markdown
+#### Concept art
+
+##### Prompts
+
+- [x] a small purple cave bat with glowing eyes, game concept art
+- [ ] a cute bat
+
+##### Concept images
+
+- [x] ![Concept 1](assets/bat/concept-1734000000000-42.png)
+
+##### Crop
+
+- **Area:** 40, 32, 400, 520
+
+##### T-poses
+
+- [ ] ![T-pose 1](assets/bat/tpose-1734000000500-7.png)
+\`\`\`
+
+- **Prompts** are the image prompts the next step uses. You can help here: write better prompts as new \`- [ ] ...\` items (one line each), or tick the one to use with \`[x]\`. At most one item per list is ticked.
+- **Concept images** and **T-poses** list files Brikstep generated. Only tick or untick them (\`[x]\` / \`[ ]\`) when the user asks; never add, invent or edit image paths. A path with spaces is written as \`![label](<path with spaces.png>)\`.
+- **Crop** is the rectangle around the figure in the chosen concept image (x, y, width, height in whole pixels); the T-pose step starts from it.
+- A good prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
+
+## Merge proposals (GDD Import)
+
+GDD Import does not change the design document directly. It writes a merge proposal next to it, which the user reviews in Brikstep's merge proposal editor and applies with **Apply**. The file is JSON:
+
+\`\`\`json
+{
+  "format": "brikstep-merge-proposal",
+  "version": 1,
+  "document": "game.gdd.md",
+  "created": "...",
+  "sources": [{ "file": "notes/story.md" }],
+  "notes": [],
+  "sections": [
+    { "key": "tone", "kind": "text", "group": "Genre, audience and tone", "label": "Tone",
+      "current": "Grim", "imported": [{ "source": 0, "value": "Bleak" }], "proposed": "Grim" }
+  ]
+}
+\`\`\`
+
+- Only ever change the \`proposed\` values. Never change \`current\`, \`imported\`, \`key\`, \`kind\` or \`sources\`, and never set \`applied\`: the user applies the proposal in Brikstep.
+- What \`proposed\` holds depends on \`kind\`: \`text\` and \`name\` are plain text; \`list\` is one item per line (no bullets); \`level\` and \`entity\` are one \`### \` block exactly as in the design document; \`extra\` is a whole \`## \` section. An empty \`proposed\` level or entity is not added (or is removed, if it exists).
+- Keep the IDs and Parents in level and entity blocks as they are, unless the user asks to move an item.
+- An applied proposal (with an \`applied\` date) is history: do not edit it.
+
+## Custom ComfyUI workflows
+
+Each ComfyUI step can run a workflow the user made in ComfyUI instead of Brikstep's built-in one. It must be saved with ComfyUI's **Workflow > Export (API)**, which writes \`{ "<node id>": { "class_type": ..., "inputs": {...}, "_meta": { "title": ... } } }\`. Brikstep fills in the inputs before each run:
+
+- \`{{prompt}}\`, \`{{image}}\` or \`{{mesh}}\` inside a text input is replaced by the value.
+- A node titled ${Object.values(INPUT_TITLES).map(t => `"${t}"`).join(', ')} gets the prompt, the input image, the 3D model, or the crop rectangle (x, y, width, height).
+- Every \`seed\` and \`noise_seed\` input gets a new random number per run.
+- The result is what the workflow's Save Image (images) or Save GLB (3D models) node writes.
+
+The steps:
+
+${imageSteps}
+
+When you edit such a JSON file, keep it valid JSON in the API format, keep the node titles above, and keep links as \`["<node id>", <output index>]\`.
+
+## AI model settings
+
+Brikstep's AI model choices are VS Code settings, normally in the project's \`.vscode/settings.json\`, and are set in Brikstep's AI models tab:
+
+- \`brikstep.operations\`: for each text operation (${operations}), \`{ "provider": ..., "model": ... }\`.
+- \`brikstep.imageOperations\`: for each ComfyUI step (${Object.keys(IMAGE_OPERATION_LABELS).map(k => `\`${k}\``).join(', ')}), \`{ "provider": "comfyui", "model": "<model file>", "workflow": "<optional path to a custom workflow, relative to the project>" }\`.
+
+Prefer to let the user change these in the AI models tab; edit the JSON only when asked, and keep it valid.
+`;
+}

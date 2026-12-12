@@ -1,4 +1,5 @@
-// Bundles the webview scripts (src/webview/*.ts) into single browser files in out/webview/.
+// Bundles the webview scripts (src/webview/*.ts) into single browser files in out/webview/,
+// and the checker script for AI skills into out/tools/check-gdd.js.
 // A webview can only load plain JavaScript files, so each screen's TypeScript, together with the
 // shared modules it imports (such as the message types), is turned into one file here.
 //
@@ -17,9 +18,24 @@ const options = {
   logLevel: 'info',
 };
 
+// The checker script that Brikstep copies into the AI skills it writes (src/tools/checkGdd.ts).
+// It runs in plain Node.js, outside VS Code, so everything it uses is bundled into this one file.
+const checkerOptions = {
+  entryPoints: { 'check-gdd': 'src/tools/checkGdd.ts' },
+  outdir: 'out/tools',
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'node18',
+  logLevel: 'info',
+};
+
 if (process.argv.includes('--watch')) {
-  const context = await esbuild.context(options);
-  await context.watch();
+  for (const o of [options, checkerOptions]) {
+    const context = await esbuild.context(o);
+    await context.watch();
+  }
 } else {
   await esbuild.build(options);
+  await esbuild.build(checkerOptions);
 }

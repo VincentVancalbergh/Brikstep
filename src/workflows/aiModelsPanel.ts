@@ -11,6 +11,7 @@ import type { AiModelsFromWebview, AiModelsToWebview } from '../shared/messages'
 import { webviewHtml } from './webviewHtml';
 import { aiState, saveOperation, saveImageOperation, forgetModelLists } from '../settings';
 import { reportError } from '../report';
+import { createAiSkills } from './aiSkills';
 import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
 import { openComfyUi, openComfyModelFolder, startComfyUi } from './comfyApp';
 import { chooseImageWorkflow, useBuiltInWorkflow, saveStarterWorkflow } from './imageSteps';
@@ -31,7 +32,7 @@ export class AiModelsPanel {
     AiModelsPanel.current = new AiModelsPanel(panel, extensionUri);
   }
 
-  private constructor(private readonly panel: vscode.WebviewPanel, extensionUri: vscode.Uri) {
+  private constructor(private readonly panel: vscode.WebviewPanel, private readonly extensionUri: vscode.Uri) {
     panel.iconPath = new vscode.ThemeIcon('hubot');
     panel.webview.html = webviewHtml(panel.webview, extensionUri, 'aiModels', 'AI models');
     this.disposables.push(
@@ -65,6 +66,11 @@ export class AiModelsPanel {
       case 'ready':
         await this.sendState();
         break;
+      case 'createSkills': {
+        const done = await createAiSkills(this.extensionUri);
+        if (done) { this.post({ type: 'status', status: { kind: 'info', message: done } }); }
+        break;
+      }
       case 'refreshModels':
         // Ask Ollama, ComfyUI and Claude Code again which models there are.
         forgetModelLists();

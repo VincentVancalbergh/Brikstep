@@ -46,6 +46,12 @@ form.append(
     h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the lists of installed models from Ollama and ComfyUI again, and check again which Claude models your plan includes',
       on: { click: () => send({ type: 'refreshModels' }) } })),
   h('div', { class: 'hint', text: 'Downloaded a model in Ollama, or added one to ComfyUI (restart ComfyUI after adding files)? Press Refresh models to see it in the lists.' }),
+  h('h2', { text: 'AI assistants' }),
+  h('div', { class: 'hint', text: 'AI assistants such as Claude Code or GitHub Copilot can edit the design document and help with the workflows too. ' +
+    'Skills teach them Brikstep\'s format and give them a checker that uses Brikstep\'s own parser, so their edits do not break the Game Design tab.' }),
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: 'Create AI skills…', title: 'Write Agent Skills (SKILL.md folders) into this project for the assistants you choose',
+      on: { click: () => send({ type: 'createSkills' }) } })),
 );
 
 

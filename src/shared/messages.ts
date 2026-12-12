@@ -127,6 +127,8 @@ export type AiModelsToWebview =
 /** Messages from the AI models webview to the extension. */
 export type AiModelsFromWebview =
   | { type: 'ready' }
+  /** Write Agent Skills into the project, for AI assistants that edit Brikstep files. */
+  | { type: 'createSkills' }
   | { type: 'setOperation'; operation: string; provider: string; model: string }
   /** Choose the ComfyUI model of an image operation. */
   | { type: 'setImageOperation'; operation: string; model: string }

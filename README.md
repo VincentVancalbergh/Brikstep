@@ -29,6 +29,12 @@ The choices are saved in the project's `.vscode/settings.json` (settings `brikst
 
 The choices are made in the **AI models** tab, first in the Brikstep side bar because the models are best set up before anything else. It is a tab of its own, apart from the Game Design tab, because the choices are settings and not part of the design document: a change is saved at once, and the tab never shows the unsaved-changes mark that the design document gets. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
 
+- **Skills for AI assistants:** *Create AI skills…* in the AI models tab writes Agent Skills into the project, for the assistants the user picks: Claude Code (`.claude/skills`), GitHub Copilot (`.github/skills`) or any other folder. An assistant that reads them can edit the design document and help with the workflows without breaking the Game Design tab:
+  - `brikstep-design-document` describes the exact format of a `.gdd.md` file (sections, the level and entity trees, what breaks the parser), with an example document.
+  - `brikstep-workflows` describes the concept art pipeline's prompts and choices, merge proposals, custom ComfyUI workflows, the assets folders and the AI model settings.
+  - Each skill holds `scripts/check-gdd.js`, Brikstep's own parser as a script that needs only Node.js: `node check-gdd.js game.gdd.md` (or a `.merge.json` proposal) prints OK or the line and the problem. It also reports a `## ` heading that looks like a misspelled Brikstep section.
+  - The texts are generated from the same lists the parser uses, so creating them again after updating Brikstep keeps them in step. Skills that are already there are only replaced after a confirmation.
+
 ### Local
 
 Local models run on hardware the user controls.
