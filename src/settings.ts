@@ -13,6 +13,7 @@ import {
   ImageOperationName, ImageOperationSettings, imageWithDefaults,
 } from './ai/imageOperations';
 import { ComfyClient } from './ai/comfyui';
+import { isLocalHost } from './ai/comfyStart';
 import type { AiState } from './shared/messages';
 
 /** vscode.workspace.getConfiguration('brikstep') reads every setting whose name starts with "brikstep.". */
@@ -26,6 +27,24 @@ export function ollamaHost(): string {
 
 export function comfyuiHost(): string {
   return config().get<string>('comfyuiHost', 'http://127.0.0.1:8188');
+}
+
+/** The folder ComfyUI is installed in, used by the Start ComfyUI button; empty when not set yet. */
+export function comfyuiFolder(): string {
+  return config().get<string>('comfyuiFolder', '').trim();
+}
+
+/** A custom command that starts ComfyUI, for installations Brikstep cannot work out by itself. */
+export function comfyuiStartCommand(): string {
+  return config().get<string>('comfyuiStartCommand', '').trim();
+}
+
+/**
+ * Remembers the ComfyUI folder. It is a path on this computer, so it is saved in the user's own
+ * settings, never in the project (where it would be wrong on anyone else's computer).
+ */
+export async function saveComfyuiFolder(folder: string): Promise<void> {
+  await config().update('comfyuiFolder', folder, vscode.ConfigurationTarget.Global);
 }
 
 /** The provider and model chosen for every AI operation, with defaults for anything not set. */
@@ -97,6 +116,7 @@ export async function aiState(): Promise<AiState> {
     imageModelHints: Object.fromEntries(IMAGE_OPERATION_NAMES.map(op => [op, `${IMAGE_MODEL_KIND[op].kind} from ComfyUI's models/${IMAGE_MODEL_KIND[op].folder} folder`])),
     comfyuiHost: comfyuiHost(),
     comfyReachable,
+    comfyIsLocal: isLocalHost(comfyuiHost()),
     operations: operationSettings(),
     operationLabels: OPERATION_LABELS,
     providerLabels: PROVIDER_LABELS,

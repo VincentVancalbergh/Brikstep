@@ -93,6 +93,9 @@ const aiNote = h('div', { class: 'hint' });
 const aiSavedIn = h('div', { class: 'hint' });
 const imageRows = h('div');
 const imageNote = h('div', { class: 'hint' });
+const startComfyButton = h('button', { class: 'link', text: 'Start ComfyUI', on: { click: () => send({ type: 'startComfyUi' }) } });
+// A disabled button does not show its tooltip in every browser, so the tooltip sits on a wrapper.
+const startComfyWrapper = h('span', {}, startComfyButton);
 
 for (const section of GDD_SECTIONS) {
   form.append(h('h2', { text: section.heading }));
@@ -130,6 +133,7 @@ form.append(
   h('div', { class: 'hint', text: 'Steps that create images run in ComfyUI. Each uses one model file from a ComfyUI models folder.' }),
   imageRows, imageNote,
   h('div', { class: 'toolbar' },
+    startComfyWrapper,
     h('button', { class: 'link', text: 'Open ComfyUI', title: "Open ComfyUI's web page in the browser",
       on: { click: () => send({ type: 'openComfyUi' }) } })),
   h('div', { class: 'toolbar' },
@@ -390,6 +394,13 @@ function renderAi(ai: AiState): void {
         h('button', { class: 'link', text: 'Open folder', title: 'Open the folder where ComfyUI looks for this model; add new model files there',
           on: { click: () => send({ type: 'openComfyModelFolder', operation }) } })));
   }));
+  startComfyButton.disabled = !ai.comfyIsLocal;
+  startComfyWrapper.title = ai.comfyIsLocal
+    ? `Starts ComfyUI on this computer in a VS Code terminal named "ComfyUI", where you can read its output and stop it. ` +
+      `The first time, Brikstep asks for the folder ComfyUI is installed in. ` +
+      `Enabled because the ComfyUI address (${ai.comfyuiHost}) points at this computer.`
+    : `Starts ComfyUI on this computer. Disabled because the ComfyUI address (${ai.comfyuiHost}) points at another computer, ` +
+      `and Brikstep can only start ComfyUI on this one. To enable it, set the "brikstep.comfyuiHost" setting to an address on localhost or 127.0.0.1.`;
   imageNote.textContent = ai.comfyReachable ? '' : `ComfyUI is not reachable at ${ai.comfyuiHost}, so its installed models cannot be listed. Is it running?`;
   aiSavedIn.textContent = ai.savedIn;
   aiNote.textContent = ai.ollamaModels.length === 0 ? `No local models found at ${ai.ollamaHost}. Is Ollama running?` : '';

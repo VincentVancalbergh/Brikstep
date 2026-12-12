@@ -76,6 +76,18 @@
           "type": "object",
           "default": {},
           "description": "Which ComfyUI model runs each image operation (concept art, T-pose). Edit it from the AI models section of the Game Design tab, which saves it in the project's .vscode/settings.json when a folder is open."
+        },
+        "brikstep.comfyuiFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The folder ComfyUI is installed in (the folder with main.py, or the Windows portable build folder). Used by the Start ComfyUI button, which asks for it the first time."
+        },
+        "brikstep.comfyuiStartCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional: a command that starts ComfyUI, for installations the Start ComfyUI button cannot work out from the folder. It runs in a terminal named ComfyUI."
         }
       }
     },

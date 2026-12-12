@@ -42,6 +42,8 @@ export interface AiState {
   imageModelHints: Record<string, string>;
   comfyuiHost: string;
   comfyReachable: boolean;
+  /** Whether the ComfyUI address points at this computer, so Brikstep can start it. */
+  comfyIsLocal: boolean;
 }
 
 /** The workflows listed in the side bar (see the README's User interface section). */
@@ -100,6 +102,8 @@ export type GameDesignFromWebview =
   | { type: 'browseOllamaModels' }
   /** Open ComfyUI's web page in the browser. */
   | { type: 'openComfyUi' }
+  /** Start ComfyUI on this computer. */
+  | { type: 'startComfyUi' }
   /** Open the ComfyUI folder that holds the models of an image operation. */
   | { type: 'openComfyModelFolder'; operation: string };
 
