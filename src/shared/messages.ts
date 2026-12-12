@@ -30,6 +30,8 @@ export interface AiState {
   providerLabels: Record<string, string>;
   ollamaModels: string[];
   ollamaHost: string;
+  /** Where the choices are saved, in words for the user. */
+  savedIn: string;
 }
 
 /** The workflows listed in the side bar (see the README's User interface section). */

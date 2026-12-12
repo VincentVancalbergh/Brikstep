@@ -25,6 +25,8 @@ The goal is a supporting the person with a great idea in every way to reaching a
 
 Brikstep supports both local and hosted AI models. The user controls, for each operation, which model performs it and where that model is located.
 
+The choices are saved in the project's `.vscode/settings.json` (setting `brikstep.operations`), so they are kept with the game and tracked by Git. Without an open folder they are saved in the user's VS Code settings. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
+
 ### Local
 
 Local models run on hardware the user controls.

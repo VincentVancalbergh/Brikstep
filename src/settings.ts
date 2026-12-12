@@ -29,8 +29,13 @@ export function operationSettings(): OperationSettings {
 }
 
 /**
- * Saves the provider and model for one operation. ConfigurationTarget.Global stores it in the
- * user's settings, so the choice applies to every project.
+ * Saves the provider and model for one operation.
+ *
+ * When a folder is open, the choice is stored in that project's .vscode/settings.json
+ * (ConfigurationTarget.Workspace), so it is kept with the game and tracked by Git. Without an open
+ * folder there is no project to store it in, so it goes to the user's own settings
+ * (ConfigurationTarget.Global). Reading needs no special case: VS Code lets project settings
+ * override user settings automatically.
  */
 export async function saveOperation(operation: string, provider: string, model: string): Promise<void> {
   if (!OPERATION_NAMES.includes(operation as OperationName) || !(provider in PROVIDER_LABELS)) {
@@ -38,7 +43,19 @@ export async function saveOperation(operation: string, provider: string, model: 
   }
   const operations = operationSettings();
   operations[operation as OperationName] = { provider: provider as ProviderName, model };
-  await config().update('operations', operations, vscode.ConfigurationTarget.Global);
+  await config().update('operations', operations, settingsTarget());
+}
+
+/** Where AI model choices are saved: the open project if there is one, otherwise the user's settings. */
+function settingsTarget(): vscode.ConfigurationTarget {
+  return vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+}
+
+/** A short description of where AI model choices are saved, for the Game Design tab. */
+export function settingsLocation(): string {
+  return settingsTarget() === vscode.ConfigurationTarget.Workspace
+    ? "Saved in this project's .vscode/settings.json, so it is kept with the game in Git."
+    : 'No folder is open, so this is saved in your VS Code user settings.';
 }
 
 /** Everything the AI models section of the Game Design tab needs. Asks Ollama which models are installed. */
@@ -49,5 +66,6 @@ export async function aiState(): Promise<AiState> {
     providerLabels: PROVIDER_LABELS,
     ollamaModels: await listOllamaModels(ollamaHost()),
     ollamaHost: ollamaHost(),
+    savedIn: settingsLocation(),
   };
 }

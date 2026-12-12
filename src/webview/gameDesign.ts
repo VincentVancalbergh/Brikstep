@@ -90,6 +90,7 @@ const entityTree = h('div');
 const entityEditor = h('div', { class: 'editor-box' });
 const aiRows = h('div');
 const aiNote = h('div', { class: 'hint' });
+const aiSavedIn = h('div', { class: 'hint' });
 
 for (const section of GDD_SECTIONS) {
   form.append(h('h2', { text: section.heading }));
@@ -113,7 +114,8 @@ for (const section of GDD_SECTIONS) {
 
 form.append(
   h('h2', { text: 'AI models' }),
-  h('div', { class: 'hint', text: 'Choose which model runs each AI operation and where it runs. Stored in your VS Code settings.' }),
+  h('div', { class: 'hint', text: 'Choose which model runs each AI operation and where it runs.' }),
+  aiSavedIn,
   aiRows, aiNote,
   h('button', { class: 'secondary', text: 'Refresh models', on: { click: () => send({ type: 'refreshModels' }) } }),
 );
@@ -351,5 +353,6 @@ function renderAi(ai: AiState): void {
       return h('div', { class: 'ai-row' }, h('span', { text: ai.operationLabels[operation] ?? operation }), provider, model);
     }),
   );
+  aiSavedIn.textContent = ai.savedIn;
   aiNote.textContent = ai.ollamaModels.length === 0 ? `No local models found at ${ai.ollamaHost}. Is Ollama running?` : '';
 }

@@ -70,7 +70,7 @@
         "brikstep.operations": {
           "type": "object",
           "default": {},
-          "description": "Which provider and model runs each AI operation. Edit it from the AI models section of the Game Design tab."
+          "description": "Which provider and model runs each AI operation. Edit it from the AI models section of the Game Design tab, which saves it in the project's .vscode/settings.json when a folder is open."
         }
       }
     },
