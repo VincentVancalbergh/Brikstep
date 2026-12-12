@@ -1,6 +1,7 @@
 {
   // F5 starts a second VS Code window (the "Extension Development Host") with Brikstep loaded.
   // The extension is compiled first by the "npm: build" task in tasks.json.
+  // Pick a configuration in the drop-down at the top of the Run and Debug panel; F5 remembers the choice.
   "version": "0.2.0",
   "configurations": [
     {
@@ -10,6 +11,23 @@
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       "preLaunchTask": "npm: build"
+    },
+    {
+      // Same, but asks which folder (or .code-workspace file) the debug window should open,
+      // for example a game project to test Brikstep on.
+      "name": "Run Brikstep in a folder…",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "${input:testFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "npm: build"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testFolder",
+      "type": "promptString",
+      "description": "Full path of the folder or .code-workspace file to open in the debug window"
     }
   ]
 }
