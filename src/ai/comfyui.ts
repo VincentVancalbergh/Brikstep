@@ -223,6 +223,20 @@ export class ComfyClient {
   }
 
   /**
+   * Asks ComfyUI where its model folders are on disk, per kind of model (for example
+   * "checkpoints" -> ["C:\\ComfyUI\\models\\checkpoints"]). Returns an empty object when ComfyUI
+   * cannot be reached within 10 seconds.
+   */
+  async folderPaths(): Promise<Record<string, string[]>> {
+    try {
+      const response = await fetch(`${this.host}/internal/folder_paths`, { signal: AbortSignal.timeout(10000) });
+      return response.ok ? (await response.json()) as Record<string, string[]> : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
    * Checks if ComfyUI is available.
    * @returns A promise that resolves to true if ComfyUI is available, false otherwise.
    */

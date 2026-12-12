@@ -21,6 +21,7 @@ import { aiState, saveOperation, saveImageOperation } from '../settings';
 import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
 import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
+import { openComfyUi, openComfyModelFolder } from './comfyApp';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -152,6 +153,12 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
       case 'browseOllamaModels':
         await openOllamaLibrary();
+        break;
+      case 'openComfyUi':
+        await openComfyUi();
+        break;
+      case 'openComfyModelFolder':
+        await openComfyModelFolder(message.operation);
         break;
       case 'setImageOperation':
         await saveImageOperation(message.operation, message.model);

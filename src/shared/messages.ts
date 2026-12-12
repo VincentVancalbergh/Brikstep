@@ -97,7 +97,11 @@ export type GameDesignFromWebview =
   /** Start Ollama's app, to download more models. */
   | { type: 'openOllama' }
   /** Open Ollama's model library website. */
-  | { type: 'browseOllamaModels' };
+  | { type: 'browseOllamaModels' }
+  /** Open ComfyUI's web page in the browser. */
+  | { type: 'openComfyUi' }
+  /** Open the ComfyUI folder that holds the models of an image operation. */
+  | { type: 'openComfyModelFolder'; operation: string };
 
 // ---------------------------------------------------------------------------------------------
 // Concept art tab

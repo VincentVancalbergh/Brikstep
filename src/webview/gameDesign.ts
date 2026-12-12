@@ -130,6 +130,9 @@ form.append(
   h('div', { class: 'hint', text: 'Steps that create images run in ComfyUI. Each uses one model file from a ComfyUI models folder.' }),
   imageRows, imageNote,
   h('div', { class: 'toolbar' },
+    h('button', { class: 'link', text: 'Open ComfyUI', title: "Open ComfyUI's web page in the browser",
+      on: { click: () => send({ type: 'openComfyUi' }) } })),
+  h('div', { class: 'toolbar' },
     h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the lists of installed models from Ollama and ComfyUI again, for example after downloading one',
       on: { click: () => send({ type: 'refreshModels' }) } })),
   h('div', { class: 'hint', text: 'Downloaded a model in Ollama, or added one to ComfyUI (restart ComfyUI after adding files)? Press Refresh models to see it in the lists.' }),
@@ -381,9 +384,11 @@ function renderAi(ai: AiState): void {
     return h('div', {},
       h('datalist', { attrs: { id: listId } }, ...installed.map(m => h('option', { attrs: { value: m } }))),
       h('div', { class: 'ai-row' }, h('span', { text: ai.imageOperationLabels[operation] ?? operation }), provider, model),
-      h('div', { class: missing ? 'hint error-text' : 'hint', text: missing
-        ? `Not installed in ComfyUI. Needs ${ai.imageModelHints[operation]}.`
-        : `Needs ${ai.imageModelHints[operation]}.` }));
+      h('div', { class: missing ? 'hint error-text' : 'hint' },
+        missing ? `Not installed in ComfyUI. Needs ${ai.imageModelHints[operation]}.` : `Needs ${ai.imageModelHints[operation]}.`,
+        ' ',
+        h('button', { class: 'link', text: 'Open folder', title: 'Open the folder where ComfyUI looks for this model; add new model files there',
+          on: { click: () => send({ type: 'openComfyModelFolder', operation }) } })));
   }));
   imageNote.textContent = ai.comfyReachable ? '' : `ComfyUI is not reachable at ${ai.comfyuiHost}, so its installed models cannot be listed. Is it running?`;
   aiSavedIn.textContent = ai.savedIn;
