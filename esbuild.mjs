@@ -7,7 +7,7 @@
 import * as esbuild from 'esbuild';
 
 const options = {
-  entryPoints: ['src/webview/gameDesign.ts', 'src/webview/conceptArt.ts', 'src/webview/texturing.ts'],
+  entryPoints: ['src/webview/gameDesign.ts', 'src/webview/conceptArt.ts', 'src/webview/texturing.ts', 'src/webview/mergeProposal.ts'],
   outdir: 'out/webview',
   bundle: true,
   format: 'iife',        // wraps each file in a function so its variables do not leak into the page

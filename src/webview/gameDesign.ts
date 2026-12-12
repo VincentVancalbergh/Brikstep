@@ -7,24 +7,22 @@
  *     The form then only updates values; a field the user is typing in is left alone.
  *   - When the user edits a field, the change is sent to the extension, which writes it into the
  *     Markdown file. The file stays the single source of truth.
- *   - The level and entity trees are redrawn on each state, except while the user is typing in them.
+ *   - The level and entity trees work the same way (src/webview/treeView.ts); each has a detail card
+ *     on its right for the selected item, redrawn on each state except while the user types in it.
  */
 
 import { connect, h, setValue, debounce, linesToList, statusLine } from './common';
 import { GDD_SECTIONS, SimpleField, getField } from '../model/fields';
 import { VISUAL_TYPES } from '../model/designDocument';
-import type { DesignDocument, Level, Area, Entity } from '../model/designDocument';
-import type { GameDesignToWebview, GameDesignFromWebview, AiState, EntityChanges } from '../shared/messages';
+import type { DesignDocument } from '../model/designDocument';
+import type { GameDesignToWebview, GameDesignFromWebview, AiState, EntityChanges, LevelChanges } from '../shared/messages';
+import { TreeView } from './treeView';
 
 const send = connect<GameDesignToWebview, GameDesignFromWebview>(onMessage);
 const app = document.getElementById('app')!;
 
 /** The last document received from the extension. */
 let design: DesignDocument | undefined;
-/** The entity shown in the entity editor. */
-let selectedEntityId: string | undefined;
-/** The entity being dragged in the entity tree. */
-let draggedEntityId: string | undefined;
 
 // ---------------------------------------------------------------------------------------------
 // Building the page (once)
@@ -85,8 +83,9 @@ function fieldBlock(field: SimpleField, showLabel: boolean): HTMLElement {
 }
 
 // Containers for the parts that are redrawn on every state.
-const levelTree = h('div');
-const entityTree = h('div');
+const levelTree = new TreeView('levels', 'No levels yet.', message => send(message), () => { if (design) { updateLevelEditor(design); } });
+const entityTree = new TreeView('entities', 'No entities yet.', message => send(message), () => { if (design) { updateEntityEditor(design); } });
+const levelEditor = h('div', { class: 'editor-box' });
 const entityEditor = h('div', { class: 'editor-box' });
 const aiRows = h('div');
 const aiNote = h('div', { class: 'hint' });
@@ -106,13 +105,15 @@ for (const section of GDD_SECTIONS) {
     form.append(h('div', { class: 'columns' }, ...section.subfields.map(f => fieldBlock(f, true))));
   }
   if (section.tree === 'levels') {
-    form.append(h('div', { class: 'hint', text: 'Levels and their areas. Areas can have subareas, nested up to three deep. Music set on an area overrides the level\'s music.' }));
-    form.append(levelTree, addRow('New level name', name => send({ type: 'addLevel', name })));
+    form.append(h('div', { class: 'hint', text: 'Levels, and the places inside them, as deep as the game needs: for example world, continent, country, city, street, house, floor, room. A place inherits the music and properties of the places it is in. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
+    form.append(h('div', { class: 'split' },
+      h('div', {}, levelTree.el, addRow('New level name', name => { levelTree.expectNewItem(); send({ type: 'addLevel', name }); })),
+      levelEditor));
   }
   if (section.tree === 'entities') {
-    form.append(h('div', { class: 'hint', text: 'Every character, enemy, item and object. Drag an entity onto another to make it a child; children inherit their parent\'s mechanics.' }));
+    form.append(h('div', { class: 'hint', text: 'Every character, enemy, item and object. An entity inside another one inherits its mechanics. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
     form.append(h('div', { class: 'split' },
-      h('div', {}, entityTree, addRow('New entity name', name => send({ type: 'addEntity', name }))),
+      h('div', {}, entityTree.el, addRow('New entity name', name => { entityTree.expectNewItem(); send({ type: 'addEntity', name }); })),
       entityEditor));
   }
 }
@@ -194,8 +195,9 @@ function applyState(doc: DesignDocument, presets: string[], ai: AiState): void {
     const value = getField(doc, key as SimpleField['key']);
     setValue(input, Array.isArray(value) ? value.join('\n') : value);
   }
-  redrawUnlessEditing(levelTree, () => levelTree.replaceChildren(renderLevels(doc.levels)));
-  redrawUnlessEditing(entityTree, () => entityTree.replaceChildren(renderEntityTree(doc.entities)));
+  levelTree.render(doc.levels.map(l => ({ id: l.id, name: l.name, parentId: l.parentId, note: l.kind })));
+  entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
+  updateLevelEditor(doc);
   updateEntityEditor(doc);
   redrawUnlessEditing(aiRows, () => renderAi(ai));
 }
@@ -222,68 +224,110 @@ function applyStateLater(): void {
   if (design && lastAi) { applyState(design, lastPresets, lastAi); }
 }
 
-// ----- Levels -----
+// ----- Detail cards -----
 
-function renderLevels(levels: Level[]): HTMLElement {
-  if (levels.length === 0) { return h('div', { class: 'hint', text: 'No levels yet.' }); }
-  return h('ul', { class: 'tree root' }, ...levels.map((level, i) => renderLevelNode(level, [i])));
+/** "Name: value" lines -> { Name: value }. Numbers become numbers, like in the Markdown file. */
+function parsePairs(text: string): { [key: string]: string | number } {
+  const result: { [key: string]: string | number } = {};
+  for (const line of linesToList(text)) {
+    const colon = line.indexOf(':');
+    if (colon <= 0) { continue; }
+    const value = line.slice(colon + 1).trim();
+    result[line.slice(0, colon).trim()] = /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value;
+  }
+  return result;
 }
 
-/** One level or area: its name, music, buttons, and its children (a level has areas, an area has subareas). */
-function renderLevelNode(node: Level | Area, path: number[]): HTMLElement {
-  const nameInput = h('input', { class: 'inline', attrs: { type: 'text', value: node.name, 'aria-label': 'Name' } });
-  nameInput.addEventListener('change', () => send({ type: 'renameLevelNode', path, name: nameInput.value }));
-  const musicInput = h('input', { class: 'music', attrs: { type: 'text', value: node.music ?? '', placeholder: 'Music', 'aria-label': 'Music' } });
-  musicInput.addEventListener('change', () => send({ type: 'setMusic', path, music: musicInput.value }));
-  const children = 'areas' in node ? node.areas : node.subareas;
-  return h('li', {},
-    h('div', { class: 'node' },
-      nameInput,
-      musicInput,
-      // Markdown has six heading levels, so areas stop at three below the level.
-      path.length < 4 ? h('button', { class: 'link', text: '+ area', title: 'Add an area inside this one',
-        on: { click: () => send({ type: 'addArea', path, name: '' }) } }) : null,
-      h('button', { class: 'link', text: 'remove', on: { click: () => send({ type: 'removeLevelNode', path }) } }),
-    ),
-    children.length > 0 ? h('ul', { class: 'tree' }, ...children.map((child, i) => renderLevelNode(child, [...path, i]))) : null,
-  );
+function pairsToText(pairs: { [key: string]: string | number } | undefined): string {
+  return Object.entries(pairs ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n');
 }
 
-// ----- Entities -----
-
-function renderEntityTree(entities: Entity[]): HTMLElement {
-  const topLevel = h('div', { class: 'drop-zone', text: 'Drop here to move to the top level' });
-  makeDropTarget(topLevel, undefined);
-  if (entities.length === 0) { return h('div', { class: 'hint', text: 'No entities yet.' }); }
-  return h('div', {},
-    h('ul', { class: 'tree root' }, ...entities.filter(e => !e.parentId).map(e => renderEntityNode(e, entities))),
-    topLevel);
+/** The chain of items from the top of a tree down to `id` (without `id` itself). */
+function ancestors<T extends { id: string; parentId?: string }>(items: T[], id: string): T[] {
+  const chain: T[] = [];
+  const seen = new Set([id]);
+  for (let p = items.find(i => i.id === items.find(x => x.id === id)?.parentId); p && !seen.has(p.id); p = items.find(i => i.id === p!.parentId)) {
+    chain.unshift(p);
+    seen.add(p.id);
+  }
+  return chain;
 }
 
-function renderEntityNode(entity: Entity, all: Entity[]): HTMLElement {
-  const row = h('div', { class: `node${entity.id === selectedEntityId ? ' selected' : ''}`, attrs: { draggable: 'true' } },
-    h('span', { class: 'name', text: entity.name, on: { click: () => { selectedEntityId = entity.id; if (design) { entityTree.replaceChildren(renderEntityTree(design.entities)); updateEntityEditor(design); } } } }),
-    entity.visualType ? h('span', { class: 'hint', text: entity.visualType }) : null,
-  );
-  row.addEventListener('dragstart', () => { draggedEntityId = entity.id; });
-  makeDropTarget(row, entity.id);
-  const children = all.filter(e => e.parentId === entity.id);
-  return h('li', {}, row, children.length > 0 ? h('ul', { class: 'tree' }, ...children.map(c => renderEntityNode(c, all))) : null);
+/** "HP: 100 (from Enemy), speed: 3 (from Monster)": what an item gets from the items it is in, unless it sets it itself. */
+function inheritedText<T extends { id: string; name: string; parentId?: string }>(items: T[], id: string, own: object, pairsOf: (item: T) => object | undefined): string {
+  const inherited = new Map<string, string>();
+  for (const parent of ancestors(items, id)) {
+    for (const [k, v] of Object.entries(pairsOf(parent) ?? {})) { inherited.set(k, `${k}: ${v} (from ${parent.name})`); }
+  }
+  for (const k of Object.keys(own)) { inherited.delete(k); }
+  return [...inherited.values()].join(', ');
 }
 
-/** Lets an entity be dropped on `el`; parentId undefined means "the top level". */
-function makeDropTarget(el: HTMLElement, parentId: string | undefined): void {
-  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop-target'); });
-  el.addEventListener('dragleave', () => el.classList.remove('drop-target'));
-  el.addEventListener('drop', e => {
-    e.preventDefault();
-    el.classList.remove('drop-target');
-    if (draggedEntityId && draggedEntityId !== parentId) {
-      send({ type: 'reParentEntity', id: draggedEntityId, parentId });
-    }
-    draggedEntityId = undefined;
-  });
+/** Sends a change after the user stops typing (or at once, for a dropdown). */
+function onEdit(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, sendChange: () => void): void {
+  input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', input instanceof HTMLSelectElement ? sendChange : debounce(sendChange, 500));
 }
+
+// ----- Level card -----
+
+/** Suggestions for the kind of a level; any other word works too. */
+const LEVEL_KINDS = ['World', 'Continent', 'Country', 'Province', 'Region', 'City', 'Neighbourhood', 'Street', 'House', 'Floor', 'Room', 'Level', 'Area', 'Zone', 'Chapter', 'Dungeon'];
+
+const levelName = h('input', { attrs: { type: 'text', 'aria-label': 'Level name' } });
+const levelKind = h('input', { attrs: { type: 'text', list: 'level-kinds', placeholder: 'For example City or Room', 'aria-label': 'Kind' } });
+const levelMusic = h('input', { attrs: { type: 'text', 'aria-label': 'Music' } });
+const levelDescription = h('textarea', { attrs: { rows: '3', 'aria-label': 'Description' } });
+const levelProperties = h('textarea', { attrs: { rows: '3', placeholder: 'One per line, as name: value (for example Climate: cold)', 'aria-label': 'Properties' } });
+const levelInheritedProperties = h('div', { class: 'hint' });
+const levelInfo = h('div', { class: 'hint' });
+const levelMoves = h('div');
+const levelFields = h('div', {},
+  h('label', { class: 'field', text: 'Name' }), levelName,
+  h('label', { class: 'field', text: 'Kind' }), levelKind,
+  h('datalist', { attrs: { id: 'level-kinds' } }, ...LEVEL_KINDS.map(k => h('option', { attrs: { value: k } }))),
+  h('label', { class: 'field', text: 'Music' }), levelMusic,
+  h('label', { class: 'field', text: 'Description' }), levelDescription,
+  h('label', { class: 'field', text: 'Properties' }), levelProperties, levelInheritedProperties,
+  levelInfo,
+  levelMoves,
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: '+ Add inside', title: 'Add a new place inside this one',
+      on: { click: () => { if (levelTree.selectedId) { levelTree.expectNewItem(); send({ type: 'addLevel', name: '', parentId: levelTree.selectedId }); } } } }),
+    h('button', { class: 'secondary', text: 'Remove level', on: { click: () => { if (levelTree.selectedId) { send({ type: 'removeLevel', id: levelTree.selectedId }); } } } })),
+);
+const noLevel = h('div', { class: 'hint', text: 'Select a level in the tree to edit it.' });
+levelEditor.append(noLevel, levelFields);
+
+function levelChange(input: HTMLInputElement | HTMLTextAreaElement, changes: () => LevelChanges): void {
+  onEdit(input, () => { if (levelTree.selectedId) { send({ type: 'updateLevel', id: levelTree.selectedId, changes: changes() }); } });
+}
+levelChange(levelName, () => ({ name: levelName.value }));
+levelChange(levelKind, () => ({ kind: levelKind.value }));
+levelChange(levelMusic, () => ({ music: levelMusic.value }));
+levelChange(levelDescription, () => ({ description: levelDescription.value }));
+levelChange(levelProperties, () => ({ properties: parsePairs(levelProperties.value) }));
+
+function updateLevelEditor(doc: DesignDocument): void {
+  const level = doc.levels.find(l => l.id === levelTree.selectedId);
+  noLevel.hidden = !!level;
+  levelFields.hidden = !level;
+  if (!level) { return; }
+  setValue(levelName, level.name);
+  setValue(levelKind, level.kind ?? '');
+  setValue(levelMusic, level.music ?? '');
+  setValue(levelDescription, level.description ?? '');
+  setValue(levelProperties, pairsToText(level.properties));
+  const parents = ancestors(doc.levels, level.id);
+  // Music is inherited: without its own, a place plays the music of the nearest place around it that has some.
+  const inheritedMusic = [...parents].reverse().find(p => p.music);
+  levelMusic.placeholder = inheritedMusic ? `Inherits "${inheritedMusic.music}" from ${inheritedMusic.name}` : 'Music description';
+  const inherited = inheritedText(doc.levels, level.id, level.properties ?? {}, l => l.properties);
+  levelInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
+  levelInfo.textContent = [`ID: ${level.id}`, parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level'].join(' · ');
+  levelMoves.replaceChildren(levelTree.moveButtons());
+}
+
+// ----- Entity card -----
 
 // The entity editor's inputs are created once and reused for whichever entity is selected.
 const entityName = h('input', { attrs: { type: 'text', 'aria-label': 'Entity name' } });
@@ -295,6 +339,8 @@ const entityAnimations = h('textarea', { attrs: { rows: '2', placeholder: 'One p
 const entitySoundEffects = h('textarea', { attrs: { rows: '2', placeholder: 'One per line', 'aria-label': 'Sound effects' } });
 const entityMechanics = h('textarea', { attrs: { rows: '3', placeholder: 'One per line, as name: value (for example HP: 100)', 'aria-label': 'Mechanics' } });
 const entityInfo = h('div', { class: 'hint' });
+const entityInheritedMechanics = h('div', { class: 'hint' });
+const entityMoves = h('div');
 const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), entityName,
   h('label', { class: 'field', text: 'Visual type' }), entityVisualType,
@@ -303,18 +349,20 @@ const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Visual hints' }), entityVisualHints,
   h('label', { class: 'field', text: 'Animations' }), entityAnimations,
   h('label', { class: 'field', text: 'Sound effects' }), entitySoundEffects,
-  h('label', { class: 'field', text: 'Mechanics' }), entityMechanics,
+  h('label', { class: 'field', text: 'Mechanics' }), entityMechanics, entityInheritedMechanics,
   entityInfo,
+  entityMoves,
   h('div', { class: 'toolbar' },
-    h('button', { class: 'secondary', text: 'Remove entity', on: { click: () => { if (selectedEntityId) { send({ type: 'removeEntity', id: selectedEntityId }); } } } })),
+    h('button', { class: 'secondary', text: '+ Add inside', title: 'Add a new entity inside this one; it inherits this entity\'s mechanics',
+      on: { click: () => { if (entityTree.selectedId) { entityTree.expectNewItem(); send({ type: 'addEntity', name: '', parentId: entityTree.selectedId }); } } } }),
+    h('button', { class: 'secondary', text: 'Remove entity', on: { click: () => { if (entityTree.selectedId) { send({ type: 'removeEntity', id: entityTree.selectedId }); } } } })),
 );
 const noEntity = h('div', { class: 'hint', text: 'Select an entity in the tree to edit it.' });
 entityEditor.append(noEntity, entityFields);
 
 /** Sends a change of the selected entity, after the user stops typing. */
 function entityChange(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, changes: () => EntityChanges): void {
-  const sendChange = () => { if (selectedEntityId) { send({ type: 'updateEntity', id: selectedEntityId, changes: changes() }); } };
-  input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', input instanceof HTMLSelectElement ? sendChange : debounce(sendChange, 500));
+  onEdit(input, () => { if (entityTree.selectedId) { send({ type: 'updateEntity', id: entityTree.selectedId, changes: changes() }); } });
 }
 entityChange(entityName, () => ({ name: entityName.value }));
 entityChange(entityVisualType, () => ({ visualType: entityVisualType.value as EntityChanges['visualType'] }));
@@ -322,22 +370,10 @@ entityChange(entityDescription, () => ({ description: entityDescription.value })
 entityChange(entityVisualHints, () => ({ visualHints: linesToList(entityVisualHints.value) }));
 entityChange(entityAnimations, () => ({ animations: linesToList(entityAnimations.value) }));
 entityChange(entitySoundEffects, () => ({ soundEffects: linesToList(entitySoundEffects.value) }));
-entityChange(entityMechanics, () => ({ mechanics: parseMechanics(entityMechanics.value) }));
-
-/** "HP: 100" lines -> { HP: 100 }. Numbers become numbers, like in the Markdown file. */
-function parseMechanics(text: string): { [key: string]: string | number } {
-  const result: { [key: string]: string | number } = {};
-  for (const line of linesToList(text)) {
-    const colon = line.indexOf(':');
-    if (colon <= 0) { continue; }
-    const value = line.slice(colon + 1).trim();
-    result[line.slice(0, colon).trim()] = /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value;
-  }
-  return result;
-}
+entityChange(entityMechanics, () => ({ mechanics: parsePairs(entityMechanics.value) }));
 
 function updateEntityEditor(doc: DesignDocument): void {
-  const entity = doc.entities.find(e => e.id === selectedEntityId);
+  const entity = doc.entities.find(e => e.id === entityTree.selectedId);
   noEntity.hidden = !!entity;
   entityFields.hidden = !entity;
   if (!entity) { return; }
@@ -347,14 +383,17 @@ function updateEntityEditor(doc: DesignDocument): void {
   setValue(entityVisualHints, entity.visualHints.join('\n'));
   setValue(entityAnimations, entity.animations.join('\n'));
   setValue(entitySoundEffects, entity.soundEffects.join('\n'));
-  setValue(entityMechanics, Object.entries(entity.mechanics).map(([k, v]) => `${k}: ${v}`).join('\n'));
-  const parent = doc.entities.find(e => e.id === entity.parentId);
+  setValue(entityMechanics, pairsToText(entity.mechanics));
+  const inherited = inheritedText(doc.entities, entity.id, entity.mechanics, e => e.mechanics);
+  entityInheritedMechanics.textContent = inherited ? `Inherited: ${inherited}` : '';
+  const parents = ancestors(doc.entities, entity.id);
   const art = entity.conceptArt;
   entityInfo.textContent = [
     `ID: ${entity.id}`,
-    parent ? `Child of ${parent.name}` : 'Top level',
+    parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level',
     art ? `Concept art: ${art.prompts.length} prompts, ${art.conceptImages.length} images, ${art.tPoses.length} T-poses` : '',
   ].filter(Boolean).join(' · ');
+  entityMoves.replaceChildren(entityTree.moveButtons());
 }
 
 // ----- AI models -----

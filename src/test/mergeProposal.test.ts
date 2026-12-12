@@ -1,0 +1,106 @@
+// Tests for src/gdd/mergeProposal.ts: building a merge proposal, its buttons, and applying it.
+
+import { describe, it } from "node:test";
+import * as assert from "node:assert/strict";
+import { createProposal, keepCurrent, useImported, addImported, applyProposal, readProposal, writeProposal } from "../gdd/mergeProposal";
+import { createEmptyDesign, DesignDocument, Entity } from "../model/designDocument";
+import { parseGdd, serializeGdd } from "../gdd/markdown";
+
+function entity(id: string, name: string, extra: Partial<Entity> = {}): Entity {
+  return { id, name, description: '', visualHints: [], animations: [], soundEffects: [], mechanics: {}, ...extra };
+}
+
+function design(changes: Partial<DesignDocument>): DesignDocument {
+  return { ...createEmptyDesign(), ...changes };
+}
+
+function current(): DesignDocument {
+  return design({
+    name: 'Deprave', tone: 'Grim', designPillars: ['Atmosphere'],
+    levels: [{ id: 'crypt', name: 'Crypt', music: 'Choir' }],
+    entities: [entity('ghoul', 'Ghoul', { description: 'Eats the dead.', mechanics: { HP: 40 },
+      conceptArt: { prompts: [{ value: 'a ghoul', chosen: true }], conceptImages: [], tPoses: [] } })],
+  });
+}
+
+const imports = [
+  { source: 'notes-a.md', design: design({ tone: 'Cheerful', genre: 'Horror', designPillars: ['Atmosphere', 'Dread'],
+      entities: [entity('g', 'ghoul', { description: 'A hungry corpse.', mechanics: { HP: 50, speed: 2 } }), entity('rat', 'Rat', { parentId: 'g' })] }) },
+  { source: 'notes-b.md', design: design({ tone: 'Bleak', levels: [{ id: 'c', name: 'Crypt' }, { id: 'o', name: 'Ossuary', parentId: 'c' }] }) },
+];
+
+describe("merge proposals", () => {
+  it("lists only the parts the imports add to, with the current text, every import and a proposed result", () => {
+    const proposal = createProposal(current(), imports, 'game.gdd.md');
+    const keys = proposal.sections.map(s => s.key);
+    assert.deepEqual(keys, ['designPillars', 'genre', 'tone', 'level:o', 'entity:ghoul', 'entity:rat']);
+    const tone = proposal.sections.find(s => s.key === 'tone')!;
+    assert.equal(tone.current, 'Grim');
+    assert.deepEqual(tone.imported.map(i => [proposal.sources[i.source].file, i.value]), [['notes-a.md', 'Cheerful'], ['notes-b.md', 'Bleak']]);
+    assert.equal(tone.proposed, 'Grim', 'a real difference keeps the current text until the user decides');
+    assert.equal(proposal.sections.find(s => s.key === 'genre')!.proposed, 'Horror', 'an empty field is filled in');
+    assert.equal(proposal.sections.find(s => s.key === 'designPillars')!.proposed, 'Atmosphere\nDread');
+    assert.ok(!keys.includes('name'), 'the imports say nothing new about the name');
+    assert.ok(!keys.includes('level:crypt'), 'the crypt is the same in the import');
+    const ossuary = proposal.sections.find(s => s.key === 'level:o')!;
+    assert.equal(ossuary.current, '');
+    assert.match(ossuary.proposed, /### Ossuary[\s\S]*\*\*Parent:\*\* crypt/);
+    const ghoul = proposal.sections.find(s => s.key === 'entity:ghoul')!;
+    assert.ok(!ghoul.current.includes('Concept art'), 'concept art is left out of the proposal');
+    assert.match(ghoul.proposed, /- speed: 2/);
+    assert.equal(readProposal(writeProposal(proposal)).sections.length, proposal.sections.length);
+  });
+
+  it("Keep Current, Use Imported and Add Imported change the proposed value", () => {
+    const proposal = createProposal(current(), imports, 'game.gdd.md');
+    const tone = proposal.sections.find(s => s.key === 'tone')!;
+    useImported(tone, 1);
+    assert.equal(tone.proposed, 'Bleak');
+    addImported(tone, 0);
+    assert.equal(tone.proposed, 'Bleak\n\nCheerful');
+    addImported(tone, 0);
+    assert.equal(tone.proposed, 'Bleak\n\nCheerful', 'adding the same text twice adds it once');
+    keepCurrent(tone);
+    assert.equal(tone.proposed, 'Grim');
+
+    const ghoul = proposal.sections.find(s => s.key === 'entity:ghoul')!;
+    keepCurrent(ghoul);
+    addImported(ghoul, 0);
+    assert.match(ghoul.proposed, /Eats the dead\./, 'Add keeps the current description');
+    assert.match(ghoul.proposed, /- HP: 40/);
+    assert.match(ghoul.proposed, /- speed: 2/, 'Add adds new mechanics');
+    useImported(ghoul, 0);
+    assert.match(ghoul.proposed, /A hungry corpse\./);
+  });
+
+  it("Apply writes only what changes, keeps concept art and later edits, and gives a valid document", () => {
+    const proposal = createProposal(current(), imports, 'game.gdd.md');
+    useImported(proposal.sections.find(s => s.key === 'tone')!, 0);
+    useImported(proposal.sections.find(s => s.key === 'entity:ghoul')!, 0);
+    const doc = current();
+    doc.pitch = 'Written after the import.';
+    const changes = applyProposal(doc, proposal);
+    assert.ok(changes.includes('Tone') && changes.includes('Entity: Ghoul'));
+    assert.equal(doc.tone, 'Cheerful');
+    assert.equal(doc.pitch, 'Written after the import.');
+    assert.equal(doc.genre, 'Horror');
+    const ghoul = doc.entities.find(e => e.id === 'ghoul')!;
+    assert.equal(ghoul.description, 'A hungry corpse.');
+    assert.equal(ghoul.conceptArt?.prompts[0].value, 'a ghoul');
+    assert.equal(doc.entities.find(e => e.name === 'Rat')!.parentId, 'ghoul');
+    assert.ok(doc.levels.some(l => l.name === 'Ossuary' && l.parentId === 'crypt'));
+    const text = serializeGdd(doc);
+    assert.equal(serializeGdd(parseGdd(text)), text);
+  });
+
+  it("an emptied entity is not added, and a broken proposed value names its part", () => {
+    const proposal = createProposal(current(), imports, 'game.gdd.md');
+    proposal.sections.find(s => s.key === 'entity:rat')!.proposed = '';
+    const doc = current();
+    applyProposal(doc, proposal);
+    assert.ok(!doc.entities.some(e => e.name === 'Rat'));
+
+    proposal.sections.find(s => s.key === 'entity:ghoul')!.proposed = 'not a heading';
+    assert.throws(() => applyProposal(current(), proposal), /Entity: Ghoul/);
+  });
+});

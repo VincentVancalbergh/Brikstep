@@ -23,10 +23,13 @@ function fullDesign(): DesignDocument {
   doc.multiplayerModel = 'Singleplayer';
   doc.ui = { menus: ['Main menu', 'Pause menu'], hud: ['Health bar'] };
   doc.levels = [
-    { name: 'Forest', music: 'forest-theme', areas: [
-      { name: 'Clearing', subareas: [{ name: 'Cave', music: 'cave-drips', subareas: [{ name: 'Deep cave', subareas: [] }] }] },
-    ] },
-    { name: 'Castle', areas: [] },
+    { id: 'forest', name: 'Forest', kind: 'Level', music: 'forest-theme', description: 'Tall trees.\n\nSecond paragraph.', properties: { Climate: 'damp', enemies: 3 } },
+    { id: 'clearing', name: 'Clearing', parentId: 'forest' },
+    { id: 'cave', name: 'Cave', parentId: 'clearing', music: 'cave-drips' },
+    { id: 'deep-cave', name: 'Deep cave', parentId: 'cave' },
+    { id: 'deeper', name: 'Deeper', parentId: 'deep-cave' },
+    { id: 'deepest', name: 'Deepest', parentId: 'deeper' },
+    { id: 'castle', name: 'Castle' },
   ];
   doc.entities = [
     { id: 'player', name: 'Player', description: 'The slime.', visualHints: ['green', 'shiny'], animations: ['idle', 'jump'],
@@ -138,4 +141,28 @@ describe('parseGdd errors', () => {
 
   // Protects the visual type list.
   it('rejects an unknown visual type', () => fails('# G\n\n## Entities\n\n### A\n\n- **Visual type:** Hologram\n', /Unknown visual type "Hologram"/));
+});
+
+describe("older level format", () => {
+  it("reads levels with nested area headings as a flat tree", () => {
+    const doc = parseGdd([
+      '# Game', '', '## Levels', '',
+      '### Forest', '', '- **Music:** theme', '',
+      '#### Clearing', '',
+      '##### Cave', '', '- **Music:** drips', '',
+      '#### Clearing', '',
+      '### Castle', '',
+    ].join('\n'));
+    assert.deepEqual(doc.levels.map(l => [l.id, l.name, l.parentId, l.music]), [
+      ['forest', 'Forest', undefined, 'theme'],
+      ['clearing', 'Clearing', 'forest', undefined],
+      ['cave', 'Cave', 'clearing', 'drips'],
+      ['clearing-2', 'Clearing', 'forest', undefined],
+      ['castle', 'Castle', undefined, undefined],
+    ]);
+  });
+
+  it("reports a level that is inside itself", () => {
+    assert.throws(() => parseGdd('# G\n\n## Levels\n\n### A\n\n- **ID:** a\n- **Parent:** b\n\n### B\n\n- **ID:** b\n- **Parent:** a\n'), /inside itself/);
+  });
 });

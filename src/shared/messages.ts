@@ -10,7 +10,9 @@
  * (this is called a "discriminated union").
  */
 
-import type { DesignDocument, Choice, CropArea, VisualType } from '../model/designDocument';
+import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges } from '../model/designDocument';
+import type { DropPosition } from '../model/tree';
+import type { MergeProposal } from '../gdd/mergeProposal';
 import type { SimpleFieldKey } from '../model/fields';
 
 // ---------------------------------------------------------------------------------------------
@@ -70,6 +72,11 @@ export type GameDesignToWebview =
   | { type: 'parseError'; message: string }
   | { type: 'status'; status: Status | null };
 
+/** The two trees of the Game Design tab, which work the same way. */
+export type TreeName = 'levels' | 'entities';
+
+export type { LevelChanges, DropPosition };
+
 /** The entity fields the Game Design tab can change in one go. */
 export interface EntityChanges {
   name?: string;
@@ -90,15 +97,18 @@ export type GameDesignFromWebview =
   | { type: 'importDocument' }
   | { type: 'openAsText' }
   | { type: 'openWorkflow'; id: WorkflowId }
-  | { type: 'addLevel'; name: string }
-  | { type: 'addArea'; path: number[]; name: string }
-  | { type: 'renameLevelNode'; path: number[]; name: string }
-  | { type: 'setMusic'; path: number[]; music: string }
-  | { type: 'removeLevelNode'; path: number[] }
-  | { type: 'addEntity'; name: string }
+  /** Add a level or entity: at the top of its tree, or inside parentId. */
+  | { type: 'addLevel'; name: string; parentId?: string }
+  | { type: 'updateLevel'; id: string; changes: LevelChanges }
+  | { type: 'removeLevel'; id: string }
+  | { type: 'addEntity'; name: string; parentId?: string }
   | { type: 'updateEntity'; id: string; changes: EntityChanges }
-  | { type: 'reParentEntity'; id: string; parentId?: string }
   | { type: 'removeEntity'; id: string }
+  /**
+   * Move a level or entity (with everything inside it) before, after or inside another one.
+   * targetId undefined moves it to the end of the top level.
+   */
+  | { type: 'moveTreeItem'; tree: TreeName; id: string; targetId?: string; position: DropPosition }
   | { type: 'setOperation'; operation: string; provider: string; model: string }
   /** Choose the ComfyUI model of an image operation. */
   | { type: 'setImageOperation'; operation: string; model: string }
@@ -207,3 +217,28 @@ export type TexturingFromWebview =
   | { type: 'run'; count: number }
   | { type: 'openFile'; path: string }
   | { type: 'revealFile'; path: string };
+
+// ---------------------------------------------------------------------------------------------
+// Merge proposal editor
+// ---------------------------------------------------------------------------------------------
+
+/** Messages from the extension to the merge proposal webview. */
+export type MergeProposalToWebview =
+  /** The whole proposal, sent whenever the file changes; `error` when the file cannot be read. */
+  | { type: 'state'; proposal?: MergeProposal; error?: string }
+  | { type: 'status'; status: Status | null };
+
+/** Messages from the merge proposal webview to the extension. Each change is saved to the file at once. */
+export type MergeProposalFromWebview =
+  | { type: 'ready' }
+  /** Keep Current: the proposed value of a section becomes its current value. */
+  | { type: 'keepCurrent'; key: string }
+  /** Use Imported / Add Imported: `index` is the position in the section's imported list. */
+  | { type: 'useImported'; key: string; index: number }
+  | { type: 'addImported'; key: string; index: number }
+  /** The user typed in a proposed box. */
+  | { type: 'editProposed'; key: string; text: string }
+  /** Write the proposal into the design document. */
+  | { type: 'apply' }
+  | { type: 'openDocument' }
+  | { type: 'openAsText' };

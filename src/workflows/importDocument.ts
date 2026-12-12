@@ -9,18 +9,20 @@
  *   4. The model converts each part on its own. Its answer streams in, and the progress
  *      notification shows the file, the part, how much text arrived and which section it is writing.
  *      Cancel stops the current answer; parts already converted are kept.
- *   5. Every converted part is merged into the current document with plain rules (see gdd/merge.ts):
- *      empty fields are filled and new items added; nothing existing is overwritten unless the user
- *      ticks it in the list of differences.
- *   6. One confirmation, then one edit. Ctrl+Z undoes the whole import.
+ *   5. The converted parts become a merge proposal (see gdd/mergeProposal.ts): a JSON file next to
+ *      the design document that shows, for each part the notes talk about, the current text, what
+ *      each file says, and a proposed result made with plain merge rules (gdd/merge.ts).
+ *   6. The proposal opens in the merge proposal editor, where the user decides part by part and
+ *      presses Apply. The design document does not change before that.
  *
  * A model answer that is not a valid design document is never used (ASSUMPTIONS.md, error handling).
  */
 
 import * as vscode from 'vscode';
 import { DesignDocument } from '../model/designDocument';
-import { parseGdd, serializeGdd } from '../gdd/markdown';
-import { mergeDesign, MergeConflict } from '../gdd/merge';
+import { createProposal, writeProposal, PROPOSAL_SUFFIX } from '../gdd/mergeProposal';
+import { GDD_SUFFIX } from '../gddFile';
+import { MERGE_PROPOSAL_VIEW_TYPE } from './mergeProposalEditor';
 import { estimateTokens, splitForModel } from '../gdd/split';
 import { buildImportPrompt, readImportAnswer, IMPORT_NOTES_HEADING } from '../gdd/importPrompt';
 import { checkProvider, contextTokensFor, createBackend, PROVIDER_LABELS } from '../ai/operations';
@@ -72,7 +74,7 @@ export async function importDesignDocument(target: vscode.TextDocument, showStat
   }
 
   const backend = createBackend(setting, ollamaHost(), IMPORT_CONTEXT_TOKENS);
-  const converted: DesignDocument[] = [];
+  const converted: { source: string; design: DesignDocument }[] = [];
   const failures: string[] = [];
   let cancelled = false;
   let movedLines = 0;
@@ -106,7 +108,7 @@ export async function importDesignDocument(target: vscode.TextDocument, showStat
             onText: text => { lastText = text; if (Date.now() - lastReport > 500) { lastReport = Date.now(); report(text); } },
           });
           const read = readImportAnswer(answer, where);
-          converted.push(read.design);
+          converted.push({ source: where, design: read.design });
           if (read.movedLines > 0) {
             movedLines += read.movedLines;
             log(`Import of ${where}: ${read.movedLines} line(s) did not fit the format and were kept under "${IMPORT_NOTES_HEADING}". The model's answer was:\n${answer}`);
@@ -135,65 +137,38 @@ export async function importDesignDocument(target: vscode.TextDocument, showStat
   await mergeIntoDocument(target, converted, { done: converted.length, total: parts.length, failures, cancelled, movedLines }, showStatus);
 }
 
-/** Merges the converted parts into the document, asks the user to confirm, and applies it as one edit. */
-async function mergeIntoDocument(target: vscode.TextDocument, designs: DesignDocument[],
+/** Turns the converted parts into a merge proposal file next to the design document and opens it. */
+async function mergeIntoDocument(target: vscode.TextDocument, imports: { source: string; design: DesignDocument }[],
   outcome: { done: number; total: number; failures: string[]; cancelled: boolean; movedLines: number }, showStatus: (status: Status | null) => void): Promise<void> {
   showStatus(null);
-  // Merge into a copy of the document as it is now (the user may have edited it during the import).
+  // Compare with the document as it is now (the user may have edited it during the import).
   const read = readDesign(target);
   if ('error' in read) { throw read.error; }
-  const version = target.version;
-  const merged = structuredClone(read.design);
-  const filled: string[] = [];
-  const added: string[] = [];
-  const conflicts: MergeConflict[] = [];
-  for (const design of designs) {
-    const summary = mergeDesign(merged, design);
-    filled.push(...summary.filled);
-    added.push(...summary.added);
-    conflicts.push(...summary.conflicts);
-  }
 
   const parts = `${outcome.done} of ${outcome.total} part${outcome.total === 1 ? '' : 's'}`;
-  const lines = [
-    `Converted ${parts}${outcome.cancelled ? ' (cancelled)' : ''}.`,
-    outcome.failures.length > 0 ? `Failed: ${outcome.failures.length} (details in the Brikstep output).` : '',
-    outcome.movedLines > 0 ? `${outcome.movedLines} line${outcome.movedLines === 1 ? '' : 's'} did not fit the format; they are kept under "${IMPORT_NOTES_HEADING}" at the end, to move by hand.` : '',
-    filled.length > 0 ? `Fills in: ${listSome(filled)}.` : '',
-    added.length > 0 ? `Adds: ${listSome(added)}.` : '',
-    conflicts.length > 0 ? `${conflicts.length} field${conflicts.length === 1 ? ' differs' : 's differ'} from what you have; you choose next which to replace.` : '',
-    'Nothing you wrote is removed. Ctrl+Z undoes the import.',
+  const notes = [
+    outcome.cancelled ? `The import was cancelled after ${parts}.` : '',
+    outcome.failures.length > 0 ? `${outcome.failures.length} part${outcome.failures.length === 1 ? '' : 's'} could not be converted: ${outcome.failures.join('; ')}` : '',
+    outcome.movedLines > 0 ? `${outcome.movedLines} line${outcome.movedLines === 1 ? '' : 's'} did not fit the format; they are in the "${IMPORT_NOTES_HEADING}" part below, to move by hand.` : '',
   ].filter(Boolean);
-  if (filled.length === 0 && added.length === 0 && conflicts.length === 0) {
-    showStatus({ kind: 'info', message: `${lines[0]} The notes contained nothing new for this design document.` });
+
+  const designName = target.uri.path.split('/').pop()!;
+  const proposal = createProposal(read.design, imports, designName, notes);
+  if (proposal.sections.length === 0) {
+    showStatus({ kind: 'info', message: `Converted ${parts}. The notes contained nothing new for this design document.` });
     return;
   }
-  const answer = await vscode.window.showInformationMessage('Merge the imported notes into this design document?', { modal: true, detail: lines.join('\n') }, 'Merge');
-  if (answer !== 'Merge') { return; }
 
-  if (conflicts.length > 0) {
-    // A quick pick with checkboxes: each difference is one row; ticked rows take the imported text.
-    const choice = await vscode.window.showQuickPick(
-      conflicts.map(c => ({ label: c.label, description: `yours: ${short(c.current)}`, detail: `imported: ${short(c.imported)}`, conflict: c })),
-      { canPickMany: true, title: 'Imported text that differs from yours', placeHolder: 'Tick the fields to replace with the imported text; unticked fields keep yours. Enter to finish, Escape to cancel the import.', ignoreFocusOut: true, matchOnDetail: true, matchOnDescription: true });
-    if (!choice) { return; }
-    choice.forEach(item => item.conflict.apply());
-  }
-
-  // Safety net: the merged document must be readable again after saving.
-  const text = serializeGdd(merged);
-  try {
-    parseGdd(text);
-  } catch (error) {
-    throw new AiError('The merged design document turned out invalid, so nothing was changed. Please report this.', errorMessage(error));
-  }
-  if (target.version !== version) {
-    throw new AiError('The design document changed while you were choosing. Nothing was changed; run the import again.');
-  }
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(target.uri, new vscode.Range(target.positionAt(0), target.positionAt(target.getText().length)), text);
-  await vscode.workspace.applyEdit(edit);
-  showStatus({ kind: 'info', message: `Imported ${parts}. Review the fields, then save with Ctrl+S.` });
+  // "game.gdd.md" -> "game.import-2026-12-12-1430.merge.json", in the same folder.
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
+  const base = designName.endsWith(GDD_SUFFIX) ? designName.slice(0, -GDD_SUFFIX.length) : designName.replace(/\.[^.]*$/, '');
+  const uri = vscode.Uri.joinPath(target.uri, '..', `${base}.import-${stamp}${PROPOSAL_SUFFIX}`);
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(writeProposal(proposal), 'utf8'));
+  log(`Import: merge proposal saved as ${vscode.workspace.asRelativePath(uri)}.`);
+  showStatus({ kind: 'info', message: `Converted ${parts}. Review the merge proposal that just opened, then press Apply there.` });
+  await vscode.commands.executeCommand('vscode.openWith', uri, MERGE_PROPOSAL_VIEW_TYPE);
 }
 
 /** "2,345 characters received, writing Entities, 1:05". */
@@ -204,15 +179,4 @@ function describeProgress(text: string, started: number): string {
   const headings = text.match(/^#{2,3} .+$/gm);
   const section = headings ? `, writing ${headings[headings.length - 1].replace(/^#+\s*/, '')}` : '';
   return `${text.length.toLocaleString()} characters received${section}, ${time}`;
-}
-
-/** The first few items of a list, then "and N more". */
-function listSome(items: string[]): string {
-  return items.length <= 6 ? items.join(', ') : `${items.slice(0, 6).join(', ')} and ${items.length - 6} more`;
-}
-
-/** Shortens a long text for a one-line display. */
-function short(text: string): string {
-  const flat = text.replace(/\s+/g, ' ');
-  return flat.length > 90 ? `${flat.slice(0, 90)}…` : flat;
 }

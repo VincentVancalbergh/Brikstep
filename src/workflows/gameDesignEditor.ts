@@ -10,7 +10,8 @@
  */
 
 import * as vscode from 'vscode';
-import { addLevel, addArea, setMusic, removeLevelNode, renameLevelNode, updateEntity, reParentEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { moveItem, uniqueId } from '../model/tree';
 import { createPreset, presetNames } from '../model/presets';
 import { isSimpleFieldKey, setField, SIMPLE_FIELDS } from '../model/fields';
 import { slug } from '../gdd/markdown';
@@ -112,25 +113,25 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         await vscode.commands.executeCommand('brikstep.openWorkflow', message.id);
         break;
       case 'addLevel':
-        await change(d => { addLevel(d, message.name.trim() || `Level ${d.levels.length + 1}`); });
+        await change(d => { addLevel(d, message.name.trim() || (message.parentId ? 'New area' : `Level ${d.levels.length + 1}`), message.parentId); });
         break;
-      case 'addArea':
-        if (message.path.length >= 4) { throw new Error('Areas can be nested at most three deep.'); }
-        await change(d => { addArea(d, message.path, message.name.trim() || 'New area'); });
+      case 'updateLevel':
+        await change(d => updateLevel(d, message.id, message.changes));
         break;
-      case 'renameLevelNode':
-        if (message.name.trim()) { await change(d => renameLevelNode(d, message.path, message.name.trim())); }
+      case 'removeLevel': {
+        const answer = await vscode.window.showWarningMessage('Remove this level? The levels inside it move up one step. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
+        if (answer === 'Remove') { await change(d => removeLevel(d, message.id)); }
         break;
-      case 'setMusic':
-        await change(d => setMusic(d, message.path, message.music.trim() || undefined));
-        break;
-      case 'removeLevelNode':
-        await change(d => removeLevelNode(d, message.path));
+      }
+      case 'moveTreeItem':
+        await change(d => moveItem(message.tree === 'levels' ? d.levels : d.entities, message.id, message.targetId, message.position));
         break;
       case 'addEntity':
         await change(d => {
           const name = message.name.trim() || 'New entity';
-          addEntity(d, { id: uniqueId(d.entities, slug(name)), name, description: '', visualHints: [], animations: [], soundEffects: [], mechanics: {} });
+          if (message.parentId && !d.entities.some(e => e.id === message.parentId)) { throw new Error('The parent entity no longer exists.'); }
+          addEntity(d, { id: uniqueId(d.entities, slug(name)), name, description: '', visualHints: [], animations: [], soundEffects: [], mechanics: {},
+            ...(message.parentId ? { parentId: message.parentId } : {}) });
         });
         break;
       case 'updateEntity':
@@ -144,9 +145,6 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
             if (visualType === '') { delete entity.visualType; } else if ((VISUAL_TYPES as readonly string[]).includes(visualType)) { entity.visualType = visualType; }
           }
         });
-        break;
-      case 'reParentEntity':
-        await change(d => reParentEntity(d, message.id, message.parentId));
         break;
       case 'removeEntity': {
         const answer = await vscode.window.showWarningMessage('Remove this entity? Its children move up one level. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
@@ -191,11 +189,4 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
     }
   }
-}
-
-/** Makes an ID that no other entity has yet: "slime", "slime-2", "slime-3", ... */
-function uniqueId(entities: Entity[], base: string): string {
-  let id = base;
-  for (let n = 2; entities.some(e => e.id === id); n++) { id = `${base}-${n}`; }
-  return id;
 }

@@ -1,13 +1,20 @@
 /**
  * This file defines the data structures of the game design document (GDD):
- * the main DesignDocument interface and the levels, areas and entities inside it.
+ * the main DesignDocument interface and the levels and entities inside it.
  * It also provides helper functions to create an empty design and to change the
  * level and entity trees.
+ *
+ * Levels and entities are both trees, stored the same way: a flat list where each item names its
+ * parent (see src/model/tree.ts). A level can hold other levels to any depth, so a world can be
+ * split into continents, countries, cities, streets, houses, floors and rooms. Children inherit
+ * from their parents: an entity its parent's mechanics, a level its parent's music and properties.
  *
  * The GDD is stored on disk as a Markdown file (see src/gdd/markdown.ts, which
  * converts between that file and these objects). The objects here are the
  * in-memory form the UI works with.
  */
+
+import { TreeItem, chainOf, childrenOf, depthFirst, moveItem, removeItem, uniqueId, wouldLoop } from './tree';
 
 export interface DesignDocument {
   name: string;
@@ -37,16 +44,22 @@ export interface DesignDocument {
   extraSections?: string[];
 }
 
+/**
+ * A level, or a group of levels, or a part of a level: they are all the same thing, a node in the
+ * level tree. Grouping is done by putting levels inside another one (parentId).
+ */
 export interface Level {
+  id: string;
   name: string;
+  /** The ID of the level this one is part of; none for the top of the tree. */
+  parentId?: string;
+  /** What this node is, in the maker's own words, for example "Continent", "City" or "Room". */
+  kind?: string;
+  /** The music that plays here; when empty, the music of the nearest parent with music plays. */
   music?: string;
-  areas: Area[];
-}
-
-export interface Area {
-  name: string;
-  music?: string;
-  subareas: Area[];
+  description?: string;
+  /** Facts about this place, such as "Climate: cold". Children inherit them, like entity mechanics. */
+  properties?: { [key: string]: string | number };
 }
 
 export interface Entity {
@@ -131,297 +144,122 @@ export function createEmptyDesign(): DesignDocument {
 }
 
 /**
- * Adds an entity to the design document.
- * @param doc - The design document to add the entity to.
- * @param entity - The entity to add.
+ * Adds an entity to the design document, at the end of its parent's children.
  */
 export function addEntity(doc: DesignDocument, entity: Entity): void {
   doc.entities.push(entity);
+  reorder(doc.entities);
 }
 
 /**
- * Re-parents an entity to a new parent entity or moves it to the top level.
- * @param doc - The design document containing the entities.
- * @param id - The ID of the entity to re-parent.
- * @param newParentId - The ID of the new parent entity, or undefined to move to the top level.
- * @throws Will throw an error if the entity or new parent entity is not found,
- *         or if re-parenting would create a cycle.
- */
-export function reParentEntity(doc: DesignDocument, id: string, newParentId: string | undefined): void {
-  const entity = doc.entities.find(e => e.id === id);
-  const newParent = newParentId ? doc.entities.find(e => e.id === newParentId) : undefined;
-
-  if (!entity) {
-    throw new Error(`Entity with id ${id} not found`);
-  }
-
-  if (newParentId && !newParent) {
-    throw new Error(`New parent entity with id ${newParentId} not found`);
-  }
-
-  // Moving to the top level can never create a cycle.
-  if (newParentId && isCycle(doc, entity, newParentId)) {
-    throw new Error(`Re-parenting would create a cycle`);
-  }
-
-  if (newParentId) {
-    entity.parentId = newParentId;
-  } else {
-    delete entity.parentId;
-  }
-}
-
-/**
- * Checks if re-parenting an entity would create a cycle.
- * @param doc - The design document containing the entities.
- * @param entity - The entity being re-parented.
- * @param newParentId - The ID of the new parent entity.
- * @returns True if re-parenting would create a cycle, false otherwise.
- */
-function isCycle(doc: DesignDocument, entity: Entity, newParentId: string): boolean {
-  let currentId: string | undefined = newParentId; // Declare currentId as string | undefined
-  while (currentId) {
-    if (currentId === entity.id) {
-      return true;
-    }
-    const parent = doc.entities.find(e => e.id === currentId);
-    currentId = parent?.parentId;
-  }
-  return false;
-}
-
-/**
- * Retrieves the chain of entities from the root to the specified entity.
- * @param doc - The design document containing the entities.
- * @param id - The ID of the entity to retrieve the chain for.
- * @returns An array of entities representing the chain from root to the specified entity.
- * @throws Will throw an error if an entity in the chain is not found.
- */
-export function entityChain(doc: DesignDocument, id: string): Entity[] {
-  const chain: Entity[] = [];
-  let currentId: string | undefined = id; // Declare currentId as string | undefined
-  while (currentId) {
-    const entity = doc.entities.find(e => e.id === currentId);
-    if (!entity) {
-      throw new Error(`Entity with id ${currentId} not found`);
-    }
-    chain.unshift(entity);
-    currentId = entity.parentId;
-  }
-  return chain;
-}
-
-/**
- * Adds a level to the design document.
- * @param doc - The design document to add the level to.
- * @param name - The name of the level.
+ * Adds a level (at the top, or inside `parentId`) with an ID made from its name.
  * @returns The newly added Level.
  */
-export function addLevel(doc: DesignDocument, name: string): Level {
-  const level: Level = { name, areas: [] };
+export function addLevel(doc: DesignDocument, name: string, parentId?: string): Level {
+  if (parentId && !doc.levels.some(l => l.id === parentId)) { throw new Error(`Level with id ${parentId} not found`); }
+  const level: Level = { id: uniqueId(doc.levels, slug(name)), name };
+  if (parentId) { level.parentId = parentId; }
   doc.levels.push(level);
+  reorder(doc.levels);
   return level;
 }
 
-// Level tree helper functions
+/** The level and entity fields the Game Design tab can change. */
+export type LevelChanges = Partial<Omit<Level, 'id' | 'parentId'>>;
 
-/**
- * Returns the list of nodes from the level down to the node at path.
- * @param doc - The design document containing the levels and areas.
- * @param path - The path to the node, where the first element is the level index.
- * @returns An array of nodes from the level down to the node at path.
- * @throws Will throw an error if path is empty or any index is missing.
- */
-function nodesAlongPath(doc: DesignDocument, path: number[]): (Level | Area)[] {
-  if (path.length === 0) {
-    throw new Error('Unknown path');
-  }
-
-  const levelIndex = path[0];
-  const level = doc.levels[levelIndex];
-
-  if (!level) {
-    throw new Error('Unknown path');
-  }
-
-  const nodes: (Level | Area)[] = [level];
-  let currentNode: Level | Area = level; // Declare currentNode with explicit union type
-
-  for (let i = 1; i < path.length; i++) {
-    const index = path[i];
-    const children = childrenOf(currentNode);
-    if (!children[index]) {
-      throw new Error('Unknown path');
-    }
-    currentNode = children[index];
-    nodes.push(currentNode);
-  }
-
-  return nodes;
-}
-
-/**
- * Returns the children of a node, either areas or subareas.
- * @param node - The node to get the children of.
- * @returns An array of children.
- */
-function childrenOf(node: Level | Area): Area[] {
-  return 'areas' in node ? node.areas : node.subareas;
-}
-
-/**
- * Adds an area to the design document at the specified path.
- * @param doc - The design document to add the area to.
- * @param parentPath - The path to the parent level or area.
- * @param name - The name of the area.
- * @returns The newly added Area.
- * @throws Will throw an error if the path is invalid or empty.
- */
-export function addArea(doc: DesignDocument, parentPath: number[], name: string): Area {
-  const node = nodesAlongPath(doc, parentPath).pop() as Level | Area;
-  const area: Area = { name, subareas: [] };
-  childrenOf(node).push(area);
-  return area;
-}
-
-/**
- * Sets the music for a level or area at the specified path.
- * @param doc - The design document to set the music in.
- * @param path - The path to the level or area.
- * @param music - The music to set, or undefined to clear it.
- * @throws Will throw an error if the path is invalid.
- */
-export function setMusic(doc: DesignDocument, path: number[], music: string | undefined): void {
-  const node = nodesAlongPath(doc, path).pop() as Level | Area;
-  if (music) {
-    node.music = music;
-  } else {
-    delete node.music;
-  }
-}
-
-/**
- * Renames the level or area at the specified path.
- * @param path - The path to the node: the first number is the level index, the next ones area indexes.
- * @throws Will throw an error if the path is invalid.
- */
-export function renameLevelNode(doc: DesignDocument, path: number[], name: string): void {
-  const node = nodesAlongPath(doc, path).pop() as Level | Area;
-  node.name = name;
-}
-
-/**
- * Removes a level or area at the specified path.
- * @param doc - The design document to remove the level or area from.
- * @param path - The path to the level or area.
- * @throws Will throw an error if the path is invalid.
- */
-export function removeLevelNode(doc: DesignDocument, path: number[]): void {
-  if (path.length === 1) {
-    const levelIndex = path[0];
-    if (doc.levels[levelIndex]) {
-      doc.levels.splice(levelIndex, 1);
+/** Changes the fields of a level. An empty text or an empty properties list removes the field. */
+export function updateLevel(doc: DesignDocument, id: string, changes: LevelChanges): void {
+  const level = doc.levels.find(l => l.id === id);
+  if (!level) { throw new Error(`Level with id ${id} not found`); }
+  for (const [key, value] of Object.entries(changes) as [keyof LevelChanges, unknown][]) {
+    const empty = value === undefined || (typeof value === 'string' && !value.trim()) || (typeof value === 'object' && value !== null && Object.keys(value).length === 0);
+    if (key === 'name') {
+      level.name = String(value ?? '').trim() || 'Unnamed';
+    } else if (empty) {
+      delete level[key];
     } else {
-      throw new Error('Unknown path');
+      (level as any)[key] = typeof value === 'string' ? value.trim() : value;
     }
-    return;
   }
+}
 
-  const parentNodes = nodesAlongPath(doc, path.slice(0, -1));
-  const parent = parentNodes.pop() as Level | Area;
-  const lastIndex = path[path.length - 1];
-  const children = childrenOf(parent);
-  if (children[lastIndex]) {
-    children.splice(lastIndex, 1);
+/** Removes a level; the levels inside it move up to its parent. */
+export function removeLevel(doc: DesignDocument, id: string): void {
+  removeItem(doc.levels, id);
+}
+
+/** The music that plays in a level: its own, or that of the nearest parent that has music. */
+export function effectiveMusic(doc: DesignDocument, id: string): string | undefined {
+  return chainOf(doc.levels, id).reverse().find(l => l.music)?.music;
+}
+
+/** The properties of a level with those of its parents; the nearest one wins when names repeat. */
+export function effectiveProperties(doc: DesignDocument, id: string): { [key: string]: string | number } {
+  const result: { [key: string]: string | number } = {};
+  for (const level of chainOf(doc.levels, id)) { Object.assign(result, level.properties ?? {}); }
+  return result;
+}
+
+/**
+ * Re-parents an entity to a new parent entity or moves it to the top level (as its last child).
+ * @throws when the entity or parent is not found, or the move would create a cycle.
+ */
+export function reParentEntity(doc: DesignDocument, id: string, newParentId: string | undefined): void {
+  if (!doc.entities.some(e => e.id === id)) { throw new Error(`Entity with id ${id} not found`); }
+  if (newParentId && !doc.entities.some(e => e.id === newParentId)) { throw new Error(`New parent entity with id ${newParentId} not found`); }
+  if (newParentId && wouldLoop(doc.entities, id, newParentId)) { throw new Error(`Re-parenting would create a cycle`); }
+  if (newParentId) {
+    moveItem(doc.entities, id, newParentId, 'inside');
   } else {
-    throw new Error('Unknown path');
+    const entity = doc.entities.find(e => e.id === id)!;
+    delete entity.parentId;
+    reorder(doc.entities);
   }
 }
 
 /**
- * Retrieves the effective music for a level or area at the specified path.
- * @param doc - The design document to get the music from.
- * @param path - The path to the level or area.
- * @returns The music that plays at the path, or undefined if none is set.
- * @throws Will throw an error if the path is invalid.
+ * The chain of entities from the top of the tree down to the given entity.
+ * @throws when the entity is not found.
  */
-export function effectiveMusic(doc: DesignDocument, path: number[]): string | undefined {
-  const nodes = nodesAlongPath(doc, path);
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    if (nodes[i].music) {
-      return nodes[i].music;
-    }
-  }
-  return undefined;
+export function entityChain(doc: DesignDocument, id: string): Entity[] {
+  if (!doc.entities.some(e => e.id === id)) { throw new Error(`Entity with id ${id} not found`); }
+  return chainOf(doc.entities, id);
 }
-
-// Entity tree helper functions
 
 /**
  * Updates an entity in the design document.
- * @param doc - The design document to update the entity in.
- * @param id - The ID of the entity to update.
- * @param changes - The changes to apply to the entity.
- * @throws Will throw an error if the entity is not found.
+ * @throws when the entity is not found.
  */
 export function updateEntity(doc: DesignDocument, id: string, changes: Partial<Omit<Entity, 'id' | 'parentId'>>): void {
   const entity = doc.entities.find(e => e.id === id);
-
-  if (!entity) {
-    throw new Error(`Entity with id ${id} not found`);
-  }
-
+  if (!entity) { throw new Error(`Entity with id ${id} not found`); }
   Object.assign(entity, changes);
 }
 
-/**
- * Removes an entity from the design document and moves its children up.
- * @param doc - The design document to remove the entity from.
- * @param id - The ID of the entity to remove.
- * @throws Will throw an error if the entity is not found.
- */
+/** Removes an entity from the design document; its children move up to its parent. */
 export function removeEntity(doc: DesignDocument, id: string): void {
-  const entityIndex = doc.entities.findIndex(e => e.id === id);
-
-  if (entityIndex === -1) {
-    throw new Error(`Entity with id ${id} not found`);
-  }
-
-  const entity = doc.entities[entityIndex];
-
-  doc.entities.splice(entityIndex, 1);
-
-  for (const child of doc.entities) {
-    if (child.parentId === id) {
-      child.parentId = entity.parentId;
-    }
-  }
+  if (!doc.entities.some(e => e.id === id)) { throw new Error(`Entity with id ${id} not found`); }
+  removeItem(doc.entities, id);
 }
 
-/**
- * Retrieves the child entities of a given parent.
- * @param doc - The design document to get the child entities from.
- * @param parentId - The ID of the parent entity, or undefined for top-level entities.
- * @returns An array of child entities.
- */
+/** The child entities of a parent (undefined: the top-level entities), in their order. */
 export function childEntities(doc: DesignDocument, parentId?: string): Entity[] {
-  return doc.entities.filter(e => e.parentId === parentId);
+  return childrenOf(doc.entities, parentId);
 }
 
-/**
- * Retrieves the effective mechanics for an entity, merging from the root to the entity.
- * @param doc - The design document to get the mechanics from.
- * @param id - The ID of the entity to get the mechanics for.
- * @returns The effective mechanics for the entity.
- * @throws Will throw an error if the entity is not found.
- */
+/** The mechanics of an entity with those of its parents; the nearest one wins when names repeat. */
 export function effectiveMechanics(doc: DesignDocument, id: string): { [key: string]: any } {
-  const chain = entityChain(doc, id);
-  const effectiveMechanics: { [key: string]: any } = {};
+  const result: { [key: string]: any } = {};
+  for (const entity of entityChain(doc, id)) { Object.assign(result, entity.mechanics); }
+  return result;
+}
 
-  for (const entity of chain) {
-    Object.assign(effectiveMechanics, entity.mechanics);
-  }
+/** Makes an ID from a name: "Big Slime" -> "big-slime". */
+export function slug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
+}
 
-  return effectiveMechanics;
+/** Puts a tree's list in tree order (parents before children), changing the list itself. */
+function reorder<T extends TreeItem>(items: T[]): void {
+  items.splice(0, items.length, ...depthFirst(items));
 }

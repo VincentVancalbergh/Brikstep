@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import * as assert from "node:assert/strict";
-import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, addArea, setMusic, removeLevelNode, renameLevelNode, effectiveMusic, updateEntity, removeEntity, childEntities, effectiveMechanics, VISUAL_TYPES } from "../model/designDocument";
+import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, updateLevel, removeLevel, effectiveMusic, effectiveProperties, updateEntity, removeEntity, childEntities, effectiveMechanics, VISUAL_TYPES } from "../model/designDocument";
 import { createPreset, presetNames } from "../model/presets";
 import { MULTIPLAYER_MODELS } from "../model/fields";
 
@@ -57,7 +57,7 @@ describe("Design Document Model Tests", () => {
       }
       assert.ok(MULTIPLAYER_MODELS.includes(doc.multiplayerModel), `${where}: unknown multiplayer model "${doc.multiplayerModel}"`);
       assert.ok(doc.ui.menus.length > 0 && doc.ui.hud.length > 0, `${where}: menus and HUD`);
-      assert.ok(doc.levels.length > 0 && doc.levels.every(l => l.areas.length > 0), `${where}: levels with areas`);
+      assert.ok(doc.levels.some(l => !l.parentId) && doc.levels.every(l => !l.parentId || doc.levels.some(p => p.id === l.parentId)), `${where}: levels with areas inside them`);
       assert.ok(doc.entities.length >= 3, `${where}: at least three entities`);
       const seen = new Set<string>();
       for (const e of doc.entities) {
@@ -161,63 +161,54 @@ describe("Design Document Model Tests", () => {
 });
 
 describe("Level and entity tree helpers", () => {
-  it("renameLevelNode renames a level and a nested area, and throws for a path that does not exist", () => {
+  it("updateLevel renames a level and sets or clears its fields, and throws for an unknown id", () => {
     const doc = createEmptyDesign();
-    addLevel(doc, "Forest");
-    addArea(doc, [0], "Clearing");
-    renameLevelNode(doc, [0], "Dark forest");
-    renameLevelNode(doc, [0, 0], "Glade");
-    assert.equal(doc.levels[0].name, "Dark forest");
-    assert.equal(doc.levels[0].areas[0].name, "Glade");
-    assert.throws(() => renameLevelNode(doc, [0, 5], "Nowhere"));
+    const forest = addLevel(doc, "Forest");
+    const clearing = addLevel(doc, "Clearing", forest.id);
+    updateLevel(doc, forest.id, { name: "Dark forest", music: "theme", properties: { Climate: "damp" } });
+    updateLevel(doc, clearing.id, { name: "  ", kind: "Area" });
+    assert.equal(forest.name, "Dark forest");
+    assert.equal(clearing.name, "Unnamed");
+    assert.equal(clearing.kind, "Area");
+    updateLevel(doc, forest.id, { music: "", properties: {} });
+    assert.equal(forest.music, undefined);
+    assert.equal(forest.properties, undefined);
+    assert.throws(() => updateLevel(doc, "nowhere", { name: "x" }), /not found/);
   });
 
-  // Protects the behavior of addLevel then addArea([0], 'Cave') then addArea([0, 0], 'Deep cave') builds the nested tree.
-  it("should build a nested tree with addLevel and addArea", () => {
+  it("builds a tree as deep as needed, with unique IDs", () => {
     const doc = createEmptyDesign();
-    const level = addLevel(doc, "Level 1");
-    const cave = addArea(doc, [0], "Cave");
-    const deepCave = addArea(doc, [0, 0], "Deep cave");
-    assert.equal(level.areas[0], cave);
-    assert.equal(cave.subareas[0], deepCave);
+    let parent: string | undefined;
+    for (const name of ["Earth", "Europe", "France", "Normandy", "Rouen", "Old town", "Rue du Gros", "No. 12", "First floor", "Kitchen"]) {
+      parent = addLevel(doc, name, parent).id;
+    }
+    assert.equal(doc.levels.length, 10);
+    assert.equal(doc.levels[9].parentId, doc.levels[8].id);
+    const again = addLevel(doc, "Kitchen");
+    assert.equal(again.id, "kitchen-2");
+    assert.throws(() => addLevel(doc, "x", "unknown"), /not found/);
   });
 
-  // Protects the behavior of addArea([5], 'x') throws /Unknown path/.
-  it("should throw an error when adding an area to an unknown path", () => {
+  it("inherits music and properties from the levels around it", () => {
     const doc = createEmptyDesign();
-    assert.throws(() => addArea(doc, [5], "x"), /Unknown path/);
+    const world = addLevel(doc, "World");
+    const city = addLevel(doc, "City", world.id);
+    const room = addLevel(doc, "Room", city.id);
+    updateLevel(doc, world.id, { music: "theme", properties: { Gravity: "normal", Climate: "mild" } });
+    updateLevel(doc, city.id, { properties: { Climate: "rainy" } });
+    assert.equal(effectiveMusic(doc, room.id), "theme");
+    updateLevel(doc, city.id, { music: "city" });
+    assert.equal(effectiveMusic(doc, room.id), "city");
+    assert.deepEqual(effectiveProperties(doc, room.id), { Gravity: "normal", Climate: "rainy" });
   });
 
-  // Protects the behavior of effectiveMusic: level music 'theme', area without music returns 'theme'; after setMusic([0, 0], 'cave') the area returns 'cave' and the subarea [0, 0, 0] returns 'cave'.
-  it("should handle effective music with level and area music", () => {
+  it("removing a level moves the levels inside it up", () => {
     const doc = createEmptyDesign();
-    const level = addLevel(doc, "Level 1");
-    level.music = "theme";
-    const area = addArea(doc, [0], "Area 1");
-    assert.equal(effectiveMusic(doc, [0]), "theme");
-    assert.equal(effectiveMusic(doc, [0, 0]), "theme");
-    setMusic(doc, [0, 0], "cave");
-    assert.equal(effectiveMusic(doc, [0, 0]), "cave");
-    const subarea = addArea(doc, [0, 0], "Subarea 1");
-    assert.equal(effectiveMusic(doc, [0, 0, 0]), "cave");
-  });
-
-  // Protects the behavior of setMusic with '' clears the music (property removed).
-  it("should clear music with setMusic('', '')", () => {
-    const doc = createEmptyDesign();
-    const level = addLevel(doc, "Level 1");
-    level.music = "theme";
-    setMusic(doc, [0], "");
-    assert.equal(level.music, undefined);
-  });
-
-  // Protects the behavior of removeLevelNode([0, 0]) removes the area.
-  it("should remove an area with removeLevelNode", () => {
-    const doc = createEmptyDesign();
-    const level = addLevel(doc, "Level 1");
-    const area = addArea(doc, [0], "Area 1");
-    removeLevelNode(doc, [0, 0]);
-    assert.equal(level.areas.length, 0);
+    const a = addLevel(doc, "A");
+    const b = addLevel(doc, "B", a.id);
+    addLevel(doc, "C", b.id);
+    removeLevel(doc, b.id);
+    assert.deepEqual(doc.levels.map(l => [l.name, l.parentId]), [["A", undefined], ["C", "a"]]);
   });
 
   // Protects the behavior of updateEntity changes the description; unknown id throws.

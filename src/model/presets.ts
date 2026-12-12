@@ -2,7 +2,35 @@
 // Each preset pre-fills the Game Design fields with typical choices for a genre, which users can then modify.
 // Presets are listed in the README's Presets section. The name and pitch stay empty: they belong to the user's game.
 
-import { DesignDocument, Entity, VisualType, createEmptyDesign } from "./designDocument";
+import { DesignDocument, Entity, Level, VisualType, createEmptyDesign, slug } from "./designDocument";
+import { uniqueId } from "./tree";
+
+/**
+ * Presets write their levels nested (a level with its areas inside), which is easier to read here.
+ * createPreset turns them into the design document's flat level list.
+ */
+interface NestedLevel {
+  name: string;
+  music?: string;
+  areas: NestedLevel[];
+}
+
+/** A preset as written below: a design document with nested levels. */
+type PresetSource = Omit<DesignDocument, "levels"> & { levels: NestedLevel[] };
+
+/** Turns nested levels into the flat list of the design document, with IDs and parent links. */
+function flattenLevels(nested: NestedLevel[]): Level[] {
+  const levels: Level[] = [];
+  const add = (node: NestedLevel, parentId: string | undefined) => {
+    const level: Level = { id: uniqueId(levels, slug(node.name)), name: node.name };
+    if (parentId) { level.parentId = parentId; }
+    if (node.music) { level.music = node.music; }
+    levels.push(level);
+    node.areas.forEach(area => add(area, level.id));
+  };
+  nested.forEach(node => add(node, undefined));
+  return levels;
+}
 
 /**
  * Builds an entity in one line, filling in empty lists for any details that are left out.
@@ -23,8 +51,8 @@ function entity(id: string, name: string, visualType: VisualType, description: s
 }
 
 /** Shorthand for a level with areas that have no subareas. */
-function level(name: string, music: string, areas: string[]) {
-  return { name, music, areas: areas.map(area => ({ name: area, subareas: [] })) };
+function level(name: string, music: string, areas: string[]): NestedLevel {
+  return { name, music, areas: areas.map(area => ({ name: area, areas: [] })) };
 }
 
 /**
@@ -56,10 +84,16 @@ export const presetNames = (): string[] => {
  * @throws Will throw an error if the specified preset name is not found.
  */
 export function createPreset(name: string): DesignDocument {
+  const preset = presetSource(name);
+  return { ...preset, levels: flattenLevels(preset.levels) };
+}
+
+/** The presets, with nested levels. */
+function presetSource(name: string): PresetSource {
   switch (name) {
     // Blank - No predefined settings, serves as a clean slate.
     case "Blank":
-      return createEmptyDesign();
+      return { ...createEmptyDesign(), levels: [] };
 
     // Platformer - side-on, singleplayer, levels with music per level, HP and lives.
     case "Platformer":
@@ -243,9 +277,9 @@ export function createPreset(name: string): DesignDocument {
         ui: { menus: ["Main menu", "Inventory", "Crafting", "Map", "Pause menu"], hud: ["Health bar", "Hunger meter", "Warmth meter", "Hotbar", "Day and time"] },
         levels: [
           { name: "The Island", music: "Sparse piano and wind, changing with the time of day", areas: [
-            { name: "Beach", subareas: [] },
-            { name: "Pine forest", subareas: [] },
-            { name: "Snowy mountain", music: "Cold, drifting synth pads", subareas: [] },
+            { name: "Beach", areas: [] },
+            { name: "Pine forest", areas: [] },
+            { name: "Snowy mountain", music: "Cold, drifting synth pads", areas: [] },
           ] },
         ],
         entities: [

@@ -4,7 +4,8 @@
  * without VS Code.
  */
 
-import { createEmptyDesign, DesignDocument, Area } from '../model/designDocument';
+import { createEmptyDesign, DesignDocument } from '../model/designDocument';
+import { removeItem } from '../model/tree';
 import { parseGdd, serializeGdd } from './markdown';
 import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
 import { AiError, GddParseError } from '../errors';
@@ -67,11 +68,13 @@ function clean(design: DesignDocument): DesignDocument {
     setField(design, field.key, Array.isArray(value) ? value.filter(v => !isPlaceholder(v)) : isPlaceholder(value) ? '' : value);
   }
   const real = (name: string) => !/^example (level|area|entity)$/i.test(name.trim()) && !isPlaceholder(name);
-  const cleanAreas = (areas: Area[]): Area[] => areas.filter(a => real(a.name)).map(a => ({ ...a, subareas: cleanAreas(a.subareas) }));
-  design.levels = design.levels.filter(l => real(l.name)).map(l => ({ ...l, areas: cleanAreas(l.areas) }));
-  const dropMusic = (node: { music?: string }) => { if (node.music !== undefined && isPlaceholder(node.music)) { delete node.music; } };
-  const walk = (areas: Area[]) => areas.forEach(a => { dropMusic(a); walk(a.subareas); });
-  design.levels.forEach(l => { dropMusic(l); walk(l.areas); });
+  const removedLevels = design.levels.filter(l => !real(l.name));
+  for (const level of removedLevels) { removeItem(design.levels, level.id); }
+  for (const level of design.levels) {
+    if (level.music !== undefined && isPlaceholder(level.music)) { delete level.music; }
+    if (level.kind !== undefined && isPlaceholder(level.kind)) { delete level.kind; }
+    if (level.description !== undefined && isPlaceholder(level.description)) { delete level.description; }
+  }
 
   const removed = new Set(design.entities.filter(e => !real(e.name)).map(e => e.id));
   design.entities = design.entities.filter(e => !removed.has(e.id));
@@ -105,8 +108,7 @@ export function buildImportPrompt(source: string, file: string, index: number, c
       ? `- These notes are part ${index} of ${count} of the file "${file}"; the other parts are converted separately, so most sections will stay empty.`
       : `- These notes come from the file "${file}"; other files may be converted separately, so leaving sections empty is normal.`,
     '- Lists are "- item" bullets. Each entity is a "### " heading under "## Entities", followed by "- **ID:** short-id", optionally "- **Parent:** parent-id", and its "#### " sub-headings.',
-    '- Levels are "### " headings under "## Levels"; their areas are "#### " headings below them, and "##### " for areas inside areas. Only add areas the notes name.',
-    '- The only property a level or area may have is "- **Music:** ...". Put any other description of a level or area in the final "## Notes" section.',
+    '- Levels, and the places inside them (areas, regions, rooms...), are all "### " headings under "## Levels", each with "- **ID:** short-id". A place inside another one gets "- **Parent:** parent-id". Optional properties: "- **Kind:** ..." (such as City or Room) and "- **Music:** ...". Optional sub-headings: "#### Description" and "#### Properties" ("- name: value" bullets). Only add places the notes name.',
     '- Information that fits no heading goes into a final "## Notes" section.',
     '- Reply with the Markdown document only.',
     '',
@@ -129,7 +131,10 @@ function template(): string {
     const hint = `<${field.label}, if the notes mention it>`;
     setField(design, field.key, field.kind === 'list' ? [hint] : hint);
   }
-  design.levels = [{ name: 'Example level', music: 'Music description', areas: [{ name: 'Example area', subareas: [] }] }];
+  design.levels = [
+    { id: 'example-level', name: 'Example level', kind: 'Level', music: 'Music description' },
+    { id: 'example-area', name: 'Example area', parentId: 'example-level', kind: 'Area', description: 'What the area is like.', properties: { Climate: 'cold' } },
+  ];
   design.entities = [{
     id: 'example-entity', name: 'Example entity', description: 'What the entity is and does.',
     visualHints: ['How it looks'], animations: ['walk'], soundEffects: ['footsteps'], mechanics: { HP: 10 },

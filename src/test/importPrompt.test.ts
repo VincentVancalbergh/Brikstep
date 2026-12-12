@@ -34,7 +34,7 @@ describe("readImportAnswer", () => {
     const read = readImportAnswer(text, 'notes.md');
     assert.equal(read.movedLines, 2);
     assert.equal(read.design.levels[0].music, 'Dripping water');
-    assert.deepEqual(read.design.levels[0].areas.map(a => a.name), ['Mine entrance']);
+    assert.deepEqual(read.design.levels.filter(l => l.parentId === read.design.levels[0].id).map(l => l.name), ['Mine entrance']);
     const notes = read.design.extraSections!.find(s => s.includes(IMPORT_NOTES_HEADING))!;
     assert.ok(notes.includes('Creaky wooden tunnels.') && notes.includes('Lanterns run out of oil.'));
     // The rescued document is a valid design document.
@@ -51,7 +51,7 @@ describe("readImportAnswer", () => {
     const { design } = readImportAnswer(text + "\n## Notes\n\n- <Any other information that fits no heading>\n", 'notes.md');
     assert.equal(design.tone, '');
     assert.deepEqual(design.designPillars, ['Lonely']);
-    assert.deepEqual(design.levels, [{ name: 'Tower', areas: [] }]);
+    assert.deepEqual(design.levels, [{ id: 'tower', name: 'Tower' }]);
     assert.equal(design.entities.length, 1);
     assert.equal(design.entities[0].parentId, undefined);
     assert.deepEqual(design.entities[0].visualHints, ['Dusty wings']);

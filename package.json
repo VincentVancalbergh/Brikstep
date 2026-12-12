@@ -101,6 +101,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "brikstep.mergeProposal",
+        "displayName": "Brikstep Merge Proposal",
+        "selector": [
+          {
+            "filenamePattern": "*.merge.json"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "menus": {

@@ -12,6 +12,7 @@
 
 import * as vscode from 'vscode';
 import { WORKFLOWS, WorkflowMenuProvider } from './workflows/menu';
+import { MergeProposalEditorProvider, MERGE_PROPOSAL_VIEW_TYPE } from './workflows/mergeProposalEditor';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
 import { TexturingPanel } from './workflows/texturingPanel';
@@ -42,6 +43,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerTreeDataProvider('brikstep.menu', new WorkflowMenuProvider()),
     // retainContextWhenHidden keeps the form alive when the user switches tabs, so nothing is rebuilt.
     vscode.window.registerCustomEditorProvider(GAME_DESIGN_VIEW_TYPE, new GameDesignEditorProvider(extensionUri),
+      { webviewOptions: { retainContextWhenHidden: true } }),
+    // Merge proposals written by GDD Import (*.merge.json).
+    vscode.window.registerCustomEditorProvider(MERGE_PROPOSAL_VIEW_TYPE, new MergeProposalEditorProvider(extensionUri),
       { webviewOptions: { retainContextWhenHidden: true } }),
   );
 

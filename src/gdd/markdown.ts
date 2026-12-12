@@ -16,9 +16,10 @@
  */
 
 import {
-  DesignDocument, Level, Area, Entity, Choice, ConceptArtState, CropArea,
+  DesignDocument, Level, Entity, Choice, ConceptArtState, CropArea,
   createEmptyDesign, VISUAL_TYPES, VisualType,
 } from '../model/designDocument';
+import { uniqueId, wouldLoop } from '../model/tree';
 import { GDD_SECTIONS, SimpleField, setField, getField } from '../model/fields';
 import { GddParseError } from '../errors';
 
@@ -33,6 +34,12 @@ const ENTITY_HEADINGS = {
   soundEffects: 'Sound effects',
   mechanics: 'Mechanics',
   conceptArt: 'Concept art',
+};
+
+/** Sub-headings under each level; both are only written when they have content. */
+const LEVEL_HEADINGS = {
+  description: 'Description',
+  properties: 'Properties',
 };
 
 /** Sub-headings of an entity's concept art section. */
@@ -63,7 +70,7 @@ export function serializeGdd(doc: DesignDocument): string {
       writeFieldBody(out, getField(doc, sub.key));
     }
     if (section.tree === 'levels') {
-      doc.levels.forEach(level => writeLevelNode(out, level, 3));
+      doc.levels.forEach(level => writeLevel(out, level));
     }
     if (section.tree === 'entities') {
       doc.entities.forEach(entity => writeEntity(out, entity));
@@ -79,6 +86,50 @@ export function serializeGdd(doc: DesignDocument): string {
   return out.join('\n') + '\n';
 }
 
+/** One level as its own block of Markdown ("### name" and what is under it), used by merge proposals. */
+export function serializeLevel(level: Level): string {
+  const out: string[] = [];
+  writeLevel(out, level);
+  return trimBlock(out);
+}
+
+/** One entity as its own block of Markdown, used by merge proposals. */
+export function serializeEntity(entity: Entity): string {
+  const out: string[] = [];
+  writeEntity(out, entity);
+  return trimBlock(out);
+}
+
+/** Joins the lines of a block without the blank lines at the end. */
+function trimBlock(out: string[]): string {
+  while (out.length > 0 && out[out.length - 1] === '') { out.pop(); }
+  return out.join('\n');
+}
+
+/** Reads a block written by serializeLevel (or edited by hand). Throws GddParseError when it is not one level. */
+export function parseLevelBlock(text: string): Level {
+  const nodes = blockNodes(text, 'level');
+  const levels = readLevels(nodes, false);
+  if (levels.length !== 1) { throw new GddParseError('Only one level can be written here; put other levels in their own sections.'); }
+  return levels[0];
+}
+
+/** Reads a block written by serializeEntity (or edited by hand). Throws GddParseError when it is not one entity. */
+export function parseEntityBlock(text: string): Entity {
+  return readEntity(blockNodes(text, 'entity')[0]);
+}
+
+/** The "### " heading of a block, checking that the block is exactly one such heading. */
+function blockNodes(text: string, kind: string): Node[] {
+  const root = buildTree(text.replace(/\r\n/g, '\n').split('\n'));
+  const stray = root.body.find(l => l.text.trim() !== '');
+  if (stray) { throw new GddParseError(`Expected the ${kind} to start with a "### name" heading`, stray.line); }
+  if (root.children.length !== 1 || root.children[0].level !== 3) {
+    throw new GddParseError(`Expected exactly one "### name" heading for the ${kind}`);
+  }
+  return root.children;
+}
+
 /** Writes the body of a simple field: free text, or one bullet per list item. */
 function writeFieldBody(out: string[], value: string | string[]): void {
   if (Array.isArray(value)) {
@@ -91,18 +142,22 @@ function writeFieldBody(out: string[], value: string | string[]): void {
   }
 }
 
-/** Writes a level or area heading, its music, and its children one heading level deeper. */
-function writeLevelNode(out: string[], node: Level | Area, depth: number): void {
-  if (depth > 6) {
-    // Markdown only has six heading levels. The UI never creates deeper areas; this guards manual edits.
-    throw new GddParseError(`The area "${node.name}" is nested too deeply; areas can be nested at most three deep.`);
+/** Writes one level: its heading, its properties, and its description and properties sections. */
+function writeLevel(out: string[], level: Level): void {
+  out.push(`### ${oneLine(level.name)}`, '');
+  out.push(property('ID', level.id));
+  if (level.parentId) { out.push(property('Parent', level.parentId)); }
+  if (level.kind) { out.push(property('Kind', level.kind)); }
+  if (level.music) { out.push(property('Music', level.music)); }
+  out.push('');
+  if (level.description?.trim()) {
+    out.push(`#### ${LEVEL_HEADINGS.description}`, '');
+    writeFieldBody(out, level.description);
   }
-  out.push(`${'#'.repeat(depth)} ${oneLine(node.name)}`, '');
-  if (node.music) {
-    out.push(property('Music', node.music), '');
+  if (level.properties && Object.keys(level.properties).length > 0) {
+    out.push(`#### ${LEVEL_HEADINGS.properties}`, '');
+    writeFieldBody(out, Object.entries(level.properties).map(([k, v]) => `${k}: ${v}`));
   }
-  const children = 'areas' in node ? node.areas : node.subareas;
-  children.forEach(child => writeLevelNode(out, child, depth + 1));
 }
 
 /** Writes one entity: its heading, its properties and its sub-sections. */
@@ -248,11 +303,11 @@ export function parseGdd(text: string): DesignDocument {
       }
     } else if (section.tree === 'levels') {
       expectNoText(node, 'under "Levels"');
-      doc.levels = node.children.map(readLevel);
+      doc.levels = readLevels(node.children);
     } else if (section.tree === 'entities') {
       expectNoText(node, 'under "Entities"');
       doc.entities = node.children.map(readEntity);
-      checkEntityTree(doc.entities, node.children);
+      checkTree(doc.entities, node.children.map(n => n.line), 'entity');
     }
   }
   if (extras.length > 0) { doc.extraSections = extras; }
@@ -325,19 +380,42 @@ function readProperties(node: Node, allowed: string[]): Map<string, string> {
   return props;
 }
 
-/** A level (depth 3) or area (depth 4 and deeper), with its music and children. */
-function readLevel(node: Node): Level {
-  const props = readProperties(node, ['Music']);
-  const level: Level = { name: node.title, areas: node.children.map(readArea) };
-  if (props.get('Music')) { level.music = props.get('Music'); }
-  return level;
-}
-
-function readArea(node: Node): Area {
-  const props = readProperties(node, ['Music']);
-  const area: Area = { name: node.title, subareas: node.children.map(readArea) };
-  if (props.get('Music')) { area.music = props.get('Music'); }
-  return area;
+/**
+ * Reads the levels. Each "### " heading is one level, with ID and Parent properties like entities.
+ *
+ * Older files nested areas as deeper headings ("#### area" under "### level"). Those are still
+ * read: every heading that is not Description or Properties becomes a level inside its parent.
+ * The file is then written back in the flat form on the next change.
+ */
+function readLevels(nodes: Node[], check = true): Level[] {
+  const levels: Level[] = [];
+  const lines: number[] = [];
+  const read = (node: Node, parentId: string | undefined) => {
+    const props = readProperties(node, ['ID', 'Parent', 'Kind', 'Music']);
+    const level: Level = { id: props.get('ID') || uniqueId(levels, slug(node.title)), name: node.title };
+    const parent = props.get('Parent') || parentId;
+    if (parent) { level.parentId = parent; }
+    if (props.get('Kind')) { level.kind = props.get('Kind'); }
+    if (props.get('Music')) { level.music = props.get('Music'); }
+    levels.push(level);
+    lines.push(node.line);
+    for (const child of node.children) {
+      if (same(child.title, LEVEL_HEADINGS.description)) {
+        expectNoChildren(child);
+        const text = readText(child);
+        if (text) { level.description = text; }
+      } else if (same(child.title, LEVEL_HEADINGS.properties)) {
+        expectNoChildren(child);
+        const properties = readMechanics(child);
+        if (Object.keys(properties).length > 0) { level.properties = properties; }
+      } else {
+        read(child, level.id);   // an area written the old, nested way
+      }
+    }
+  };
+  nodes.forEach(node => read(node, undefined));
+  if (check) { checkTree(levels, lines, 'level'); }
+  return levels;
 }
 
 /** One entity: properties under its heading, then its sub-sections. */
@@ -381,7 +459,7 @@ function readMechanics(node: Node): { [key: string]: string | number } {
   const result: { [key: string]: string | number } = {};
   for (const item of readList(node)) {
     const colon = item.indexOf(':');
-    if (colon <= 0) { throw new GddParseError(`Expected "name: value" in the mechanics of "${node.title}", got "${item}"`, node.line); }
+    if (colon <= 0) { throw new GddParseError(`Expected "name: value" under "${node.title}", got "${item}"`, node.line); }
     const name = item.slice(0, colon).trim();
     const raw = item.slice(colon + 1).trim();
     result[name] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
@@ -442,16 +520,19 @@ function readCrop(text: string, line: number): CropArea {
   return { x, y, width, height };
 }
 
-/** IDs must be unique and every Parent must name an existing entity. */
-function checkEntityTree(entities: Entity[], nodes: Node[]): void {
+/** IDs must be unique, every Parent must name an existing item, and no item may be inside itself. */
+function checkTree(items: { id: string; name: string; parentId?: string }[], lines: number[], kind: string): void {
   const ids = new Set<string>();
-  entities.forEach((e, i) => {
-    if (ids.has(e.id)) { throw new GddParseError(`Two entities have the ID "${e.id}"`, nodes[i].line); }
-    ids.add(e.id);
+  items.forEach((item, i) => {
+    if (ids.has(item.id)) { throw new GddParseError(`Two ${kind === 'entity' ? 'entities' : 'levels'} have the ID "${item.id}"`, lines[i]); }
+    ids.add(item.id);
   });
-  entities.forEach((e, i) => {
-    if (e.parentId && !ids.has(e.parentId)) {
-      throw new GddParseError(`The entity "${e.name}" has an unknown Parent "${e.parentId}"`, nodes[i].line);
+  items.forEach((item, i) => {
+    if (item.parentId && !ids.has(item.parentId)) {
+      throw new GddParseError(`The ${kind} "${item.name}" has an unknown Parent "${item.parentId}"`, lines[i]);
+    }
+    if (item.parentId && wouldLoop(items, item.id, item.parentId)) {
+      throw new GddParseError(`The ${kind} "${item.name}" is inside itself (its Parent chain comes back to it)`, lines[i]);
     }
   });
 }

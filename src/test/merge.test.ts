@@ -41,20 +41,25 @@ describe("mergeDesign", () => {
     assert.equal(target.tone, 'Grim');
     assert.equal(summary.conflicts.length, 1);
     assert.equal(summary.conflicts[0].label, 'Tone');
-    summary.conflicts[0].apply();
-    assert.equal(target.tone, 'Cheerful');
   });
 
-  it("matches levels and areas by name, adds new ones and fills empty music", () => {
-    const target = design({ levels: [{ name: 'Crypt', areas: [{ name: 'Gate', subareas: [] }] }] });
+  it("matches levels by name inside the same parent, adds new ones and fills empty music", () => {
+    const target = design({ levels: [
+      { id: 'crypt', name: 'Crypt' }, { id: 'gate', name: 'Gate', parentId: 'crypt' },
+      { id: 'tower-x', name: 'Tower top' },
+    ] });
     const summary = mergeDesign(target, design({ levels: [
-      { name: 'crypt', music: 'Choir', areas: [{ name: 'Gate', subareas: [] }, { name: 'Ossuary', subareas: [] }] },
-      { name: 'Tower', areas: [] },
+      { id: 'c', name: 'crypt', music: 'Choir' },
+      { id: 'g', name: 'Gate', parentId: 'c', description: 'Iron bars' },
+      { id: 'o', name: 'Ossuary', parentId: 'c' },
+      { id: 't', name: 'Tower' },
+      // Same name as an area of the crypt, but somewhere else: a different place.
+      { id: 'g2', name: 'Gate', parentId: 't' },
     ] }));
-    assert.equal(target.levels.length, 2);
+    assert.deepEqual(target.levels.map(l => `${l.name}<${l.parentId ?? ''}`), ['Crypt<', 'Gate<crypt', 'Ossuary<crypt', 'Tower top<', 'Tower<', 'Gate<t']);
     assert.equal(target.levels[0].music, 'Choir');
-    assert.deepEqual(target.levels[0].areas.map(a => a.name), ['Gate', 'Ossuary']);
-    assert.ok(summary.added.includes('Area "Ossuary"'));
+    assert.equal(target.levels[1].description, 'Iron bars');
+    assert.ok(summary.added.includes('Level "Ossuary"'));
     assert.ok(summary.added.includes('Level "Tower"'));
   });
 
@@ -92,8 +97,7 @@ describe("mergeDesign", () => {
   it("leaves a valid document behind when merging every preset into another", () => {
     const target = createPreset('Platformer');
     for (const name of ['Action RPG', 'Roguelike', 'Narrative adventure']) {
-      const summary = mergeDesign(target, createPreset(name));
-      summary.conflicts.forEach(c => c.apply());
+      mergeDesign(target, createPreset(name));
     }
     const text = serializeGdd(target);
     assert.equal(serializeGdd(parseGdd(text)), text);
