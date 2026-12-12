@@ -54,13 +54,17 @@ export const TPOSE_INSTRUCTION =
  * @param seed - The random seed; different seeds give different T-pose options.
  */
 export function buildTPoseWorkflow(imageName: string, crop: { x: number; y: number; width: number; height: number }, seed: number, filenamePrefix = 'brikstep-tpose'): Record<string, unknown> {
+  // A T-pose is much wider than a figure with lowered arms. Without extra room on both sides the
+  // outstretched arms would be cut off at the edges, so 40% of the crop width is added left and right.
+  const pad = Math.round(crop.width * 0.4);
   return {
     '1': { class_type: 'UNETLoader', inputs: { unet_name: 'qwen_image_edit_2509_fp8_e4m3fn.safetensors', weight_dtype: 'default' } }, // Loads the image-editing model
     '2': { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_2.5_vl_7b_fp8_scaled.safetensors', type: 'qwen_image' } }, // Loads the model that reads the instruction and the image
     '3': { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } }, // Converts between pixels and the model's internal format
     '4': { class_type: 'LoadImage', inputs: { image: imageName } }, // The uploaded concept image
     '5': { class_type: 'ImageCrop', inputs: { image: ['4', 0], width: crop.width, height: crop.height, x: crop.x, y: crop.y } }, // Cut out the figure
-    '6': { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['5', 0], upscale_method: 'lanczos', megapixels: 1.0, resolution_steps: 8 } }, // Resize to about one megapixel, the size the model works best at
+    '15': { class_type: 'ImagePadForOutpaint', inputs: { image: ['5', 0], left: pad, top: 0, right: pad, bottom: 0, feathering: 0 } }, // Room for the arms
+    '6': { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['15', 0], upscale_method: 'lanczos', megapixels: 1.0, resolution_steps: 8 } }, // Resize to about one megapixel, the size the model works best at
     '7': { class_type: 'TextEncodeQwenImageEditPlus', inputs: { clip: ['2', 0], vae: ['3', 0], image1: ['6', 0], prompt: TPOSE_INSTRUCTION } }, // The edit instruction
     '8': { class_type: 'TextEncodeQwenImageEditPlus', inputs: { clip: ['2', 0], vae: ['3', 0], image1: ['6', 0], prompt: '' } }, // Empty negative instruction
     '9': { class_type: 'VAEEncode', inputs: { pixels: ['6', 0], vae: ['3', 0] } }, // Start from the cropped image

@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import * as assert from "node:assert/strict";
-import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, addArea, setMusic, removeLevelNode, effectiveMusic, updateEntity, removeEntity, childEntities, effectiveMechanics } from "../model/designDocument";
+import { DesignDocument, createEmptyDesign, addEntity, reParentEntity, entityChain, Entity, addLevel, addArea, setMusic, removeLevelNode, renameLevelNode, effectiveMusic, updateEntity, removeEntity, childEntities, effectiveMechanics } from "../model/designDocument";
 import { createPreset, presetNames } from "../model/presets";
 
 describe("Design Document Model Tests", () => {
@@ -136,6 +136,17 @@ describe("Design Document Model Tests", () => {
 });
 
 describe("Level and entity tree helpers", () => {
+  it("renameLevelNode renames a level and a nested area, and throws for a path that does not exist", () => {
+    const doc = createEmptyDesign();
+    addLevel(doc, "Forest");
+    addArea(doc, [0], "Clearing");
+    renameLevelNode(doc, [0], "Dark forest");
+    renameLevelNode(doc, [0, 0], "Glade");
+    assert.equal(doc.levels[0].name, "Dark forest");
+    assert.equal(doc.levels[0].areas[0].name, "Glade");
+    assert.throws(() => renameLevelNode(doc, [0, 5], "Nowhere"));
+  });
+
   // Protects the behavior of addLevel then addArea([0], 'Cave') then addArea([0, 0], 'Deep cave') builds the nested tree.
   it("should build a nested tree with addLevel and addArea", () => {
     const doc = createEmptyDesign();

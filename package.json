@@ -1,20 +1,14 @@
 {
   "name": "brikstep",
+  "displayName": "Brikstep",
+  "description": "Game design document editor and AI asset pipelines for game development.",
   "publisher": "local",
   "version": "0.1.0",
   "engines": {
     "vscode": "^1.90.0"
   },
   "main": "./out/extension.js",
-  "activationEvents": [
-    "onView:brikstep.gameDesign",
-    "onView:brikstep.entityPipeline",
-    "onCommand:brikstep.new",
-    "onCommand:brikstep.open",
-    "onCommand:brikstep.save",
-    "onCommand:brikstep.exportMarkdown",
-    "onCommand:brikstep.preset"
-  ],
+  "activationEvents": [],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -28,41 +22,35 @@
     "views": {
       "brikstep": [
         {
-          "id": "brikstep.gameDesign",
-          "name": "Game Design",
-          "type": "webview"
-        },
-        {
-          "id": "brikstep.entityPipeline",
-          "name": "3D Entity Pipeline",
-          "type": "webview"
+          "id": "brikstep.menu",
+          "name": "Workflows"
         }
       ]
     },
     "commands": [
       {
-        "command": "brikstep.new",
+        "command": "brikstep.openWorkflow",
+        "title": "Open Workflow",
+        "category": "Brikstep"
+      },
+      {
+        "command": "brikstep.openGameDesign",
+        "title": "Open Game Design",
+        "category": "Brikstep"
+      },
+      {
+        "command": "brikstep.newDesignDocument",
         "title": "New Design Document",
         "category": "Brikstep"
       },
       {
-        "command": "brikstep.open",
-        "title": "Open Design Document",
+        "command": "brikstep.openConceptArt",
+        "title": "Open Concept Art",
         "category": "Brikstep"
       },
       {
-        "command": "brikstep.save",
-        "title": "Save Design Document",
-        "category": "Brikstep"
-      },
-      {
-        "command": "brikstep.exportMarkdown",
-        "title": "Export as Markdown",
-        "category": "Brikstep"
-      },
-      {
-        "command": "brikstep.preset",
-        "title": "Select Preset",
+        "command": "brikstep.showOutput",
+        "title": "Show Output",
         "category": "Brikstep"
       }
     ],
@@ -82,18 +70,40 @@
         "brikstep.operations": {
           "type": "object",
           "default": {},
-          "description": "Which provider and model runs each AI operation. Edit it from the AI models section of the Brikstep sidebar."
+          "description": "Which provider and model runs each AI operation. Edit it from the AI models section of the Game Design tab."
         }
       }
+    },
+    "customEditors": [
+      {
+        "viewType": "brikstep.gameDesign",
+        "displayName": "Brikstep Game Design",
+        "selector": [
+          {
+            "filenamePattern": "*.gdd.md"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "brikstep.openWorkflow",
+          "when": "false"
+        }
+      ]
     }
   },
   "devDependencies": {
-    "typescript": "^5.4.0",
     "@types/node": "^20.0.0",
-    "@types/vscode": "^1.90.0"
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.4.0"
   },
   "scripts": {
-    "build": "tsc -p ./",
-    "test": "tsc -p ./ && node --test \"out/test/**/*.test.js\""
+    "build": "tsc -p ./ && tsc -p ./src/webview --noEmit && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "npm run build && node --test \"out/test/**/*.test.js\""
   }
 }

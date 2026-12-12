@@ -1,0 +1,126 @@
+/**
+ * The messages the extension and its webviews send each other.
+ *
+ * A webview is a small web page inside a VS Code tab. It cannot call the extension's functions
+ * directly; the two sides talk by posting messages (plain objects). Both sides import the types
+ * below, so if one side sends a message the other does not understand, TypeScript reports it at
+ * compile time instead of the UI silently doing nothing.
+ *
+ * Each message has a `type` field. TypeScript uses it to know which other fields are present
+ * (this is called a "discriminated union").
+ */
+
+import type { DesignDocument, Choice, CropArea, VisualType } from '../model/designDocument';
+import type { SimpleFieldKey } from '../model/fields';
+
+// ---------------------------------------------------------------------------------------------
+// Shared pieces
+// ---------------------------------------------------------------------------------------------
+
+/** A status line shown inside a webview. 'busy' shows while work is running. */
+export interface Status {
+  kind: 'info' | 'error' | 'busy';
+  message: string;
+}
+
+/** The AI model settings, as shown in the Game Design tab. */
+export interface AiState {
+  operations: Record<string, { provider: string; model: string }>;
+  operationLabels: Record<string, string>;
+  providerLabels: Record<string, string>;
+  ollamaModels: string[];
+  ollamaHost: string;
+}
+
+/** The workflows listed in the side bar (see the README's User interface section). */
+export type WorkflowId =
+  | 'gameDesign' | 'conceptArt' | 'entities3d' | 'rigging' | 'entities2d'
+  | 'levels' | 'music' | 'soundEffects' | 'development';
+
+// ---------------------------------------------------------------------------------------------
+// Game Design tab
+// ---------------------------------------------------------------------------------------------
+
+/** Messages from the extension to the Game Design webview. */
+export type GameDesignToWebview =
+  /** The whole document, sent whenever the file changes. */
+  | { type: 'state'; design: DesignDocument; presets: string[]; ai: AiState }
+  /** The file could not be read; the form is hidden and the message explains why. */
+  | { type: 'parseError'; message: string }
+  | { type: 'status'; status: Status | null };
+
+/** The entity fields the Game Design tab can change in one go. */
+export interface EntityChanges {
+  name?: string;
+  description?: string;
+  visualHints?: string[];
+  animations?: string[];
+  soundEffects?: string[];
+  mechanics?: { [key: string]: string | number };
+  visualType?: VisualType | '';
+}
+
+/** Messages from the Game Design webview to the extension. */
+export type GameDesignFromWebview =
+  | { type: 'ready' }
+  | { type: 'setName'; value: string }
+  | { type: 'setField'; key: SimpleFieldKey; value: string | string[] }
+  | { type: 'applyPreset'; name: string }
+  | { type: 'importDocument' }
+  | { type: 'openAsText' }
+  | { type: 'openWorkflow'; id: WorkflowId }
+  | { type: 'addLevel'; name: string }
+  | { type: 'addArea'; path: number[]; name: string }
+  | { type: 'renameLevelNode'; path: number[]; name: string }
+  | { type: 'setMusic'; path: number[]; music: string }
+  | { type: 'removeLevelNode'; path: number[] }
+  | { type: 'addEntity'; name: string }
+  | { type: 'updateEntity'; id: string; changes: EntityChanges }
+  | { type: 'reParentEntity'; id: string; parentId?: string }
+  | { type: 'removeEntity'; id: string }
+  | { type: 'setOperation'; operation: string; provider: string; model: string }
+  | { type: 'refreshModels' };
+
+// ---------------------------------------------------------------------------------------------
+// Concept art tab
+// ---------------------------------------------------------------------------------------------
+
+/** The steps of the concept art pipeline that generate options. */
+export type ConceptStepId = 'prompts' | 'conceptImages' | 'tPoses';
+
+/** An image option, with the address the webview can load it from. */
+export interface ImageChoice extends Choice {
+  uri: string;
+}
+
+/** One entity as the concept art tab shows it. */
+export interface ConceptEntityView {
+  id: string;
+  name: string;
+  description: string;
+  visualType?: VisualType;
+  prompts: Choice[];
+  conceptImages: ImageChoice[];
+  crop?: CropArea;
+  tPoses: ImageChoice[];
+  /** For each step, why this entity cannot run it yet, or null when it can. */
+  notReady: Record<ConceptStepId, string | null>;
+}
+
+/** Messages from the extension to the concept art webview. */
+export type ConceptToWebview =
+  | { type: 'state'; documentName: string; entities: ConceptEntityView[]; running: boolean }
+  /** No design document is open yet, or it cannot be read. */
+  | { type: 'noDocument'; message: string }
+  | { type: 'status'; status: Status | null };
+
+/** Messages from the concept art webview to the extension. */
+export type ConceptFromWebview =
+  | { type: 'ready' }
+  | { type: 'chooseDocument' }
+  /** Run a step for every listed entity; count is the number of options per entity. */
+  | { type: 'run'; step: ConceptStepId; entityIds: string[]; count: number }
+  | { type: 'choose'; entityId: string; step: ConceptStepId; index: number }
+  | { type: 'setCrop'; entityId: string; crop: CropArea }
+  | { type: 'editPrompt'; entityId: string; index: number; value: string }
+  | { type: 'openGameDesign' };

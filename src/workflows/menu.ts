@@ -1,0 +1,61 @@
+/**
+ * The Brikstep side bar: a plain menu of workflows (README, "User interface").
+ *
+ * It is a VS Code "tree view": the same kind of list as the file explorer. Each item runs the
+ * brikstep.openWorkflow command when clicked, which opens that workflow as a tab in the center.
+ * The side bar itself holds no other UI.
+ */
+
+import * as vscode from 'vscode';
+import type { WorkflowId } from '../shared/messages';
+
+/** A workflow in the menu. `built` is false for workflows that only open a "planned" page so far. */
+export interface Workflow {
+  id: WorkflowId;
+  label: string;
+  /** A codicon name; see https://microsoft.github.io/vscode-codicons/dist/codicon.html */
+  icon: string;
+  description: string;
+  built: boolean;
+}
+
+/** The workflows in the order of the README. */
+export const WORKFLOWS: Workflow[] = [
+  { id: 'gameDesign', label: 'Game Design', icon: 'book', built: true,
+    description: 'The core definition of the game: the design document.' },
+  { id: 'conceptArt', label: 'Concept art', icon: 'paintcan', built: true,
+    description: 'From an entity description to concept art and a T-pose reference.' },
+  { id: 'entities3d', label: '3D Entities', icon: 'symbol-namespace', built: false,
+    description: 'From the T-pose reference to a 3D model (suggested Trellis.2), choosing between generated models.' },
+  { id: 'rigging', label: 'Rigging', icon: 'person', built: false,
+    description: 'A skeleton for the 3D model, the skinning proposal, and refinement of bones and weights.' },
+  { id: 'entities2d', label: '2D Entities', icon: 'file-media', built: false,
+    description: 'From concept art to animated 2D sprites, packed into sprite sheets.' },
+  { id: 'levels', label: 'Level(area)s', icon: 'map', built: false,
+    description: 'From level and area descriptions to playable layouts, with a director model and a builder model.' },
+  { id: 'music', label: 'Music', icon: 'unmute', built: false,
+    description: 'Music for levels and areas, generated in batches with an audio generation model.' },
+  { id: 'soundEffects', label: 'Sound Effects', icon: 'megaphone', built: false,
+    description: 'Sound effects for entities, generated in batches with an audio generation model.' },
+  { id: 'development', label: 'Development', icon: 'code', built: false,
+    description: 'Building the game itself in playable increments, with placeholder assets until the pipelines provide real ones.' },
+];
+
+/**
+ * Supplies the menu items to VS Code. A TreeDataProvider answers two questions: which items are
+ * there (getChildren) and how each one looks (getTreeItem). This menu is flat, so there are no children.
+ */
+export class WorkflowMenuProvider implements vscode.TreeDataProvider<Workflow> {
+  getChildren(element?: Workflow): Workflow[] {
+    return element ? [] : WORKFLOWS;
+  }
+
+  getTreeItem(workflow: Workflow): vscode.TreeItem {
+    const item = new vscode.TreeItem(workflow.label, vscode.TreeItemCollapsibleState.None);
+    item.iconPath = new vscode.ThemeIcon(workflow.icon);
+    item.description = workflow.built ? undefined : 'planned';
+    item.tooltip = workflow.description;
+    item.command = { command: 'brikstep.openWorkflow', title: 'Open', arguments: [workflow.id] };
+    return item;
+  }
+}

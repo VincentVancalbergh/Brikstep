@@ -1,0 +1,16 @@
+{
+  // Type-checks the code that runs inside the webviews (a small browser page per editor tab).
+  // It needs the browser's DOM types instead of Node's, so it has its own settings.
+  // esbuild (see esbuild.mjs) does the actual bundling; this file is only used for checking.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["./**/*.ts", "../shared/**/*.ts"]
+}

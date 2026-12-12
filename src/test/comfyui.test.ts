@@ -6,7 +6,7 @@
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import * as assert from "node:assert/strict";
-import { ComfyClient, buildFluxWorkflow, generateImages } from "../ai/comfyui";
+import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow, generateImages } from "../ai/comfyui";
 
 let originalFetch: typeof fetch;
 
@@ -33,6 +33,23 @@ describe('buildFluxWorkflow', () => {
     assert.strictEqual(wf['4'].inputs.width, 768);
     assert.strictEqual(wf['4'].inputs.height, 1024);
     assert.strictEqual(wf['1'].inputs.ckpt_name, 'flux1-schnell-fp8.safetensors');
+  });
+});
+
+describe('buildTPoseWorkflow', () => {
+  it('crops the uploaded image, pads both sides for the arms and saves the result', () => {
+    const wf = buildTPoseWorkflow('knight.png', { x: 150, y: 60, width: 480, height: 900 }, 7) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+    const byType = (type: string) => Object.entries(wf).find(([, node]) => node.class_type === type)!;
+    assert.equal(byType('LoadImage')[1].inputs.image, 'knight.png');
+    const [cropId, crop] = byType('ImageCrop');
+    assert.deepEqual([crop.inputs.x, crop.inputs.y, crop.inputs.width, crop.inputs.height], [150, 60, 480, 900]);
+    const [padId, pad] = byType('ImagePadForOutpaint');
+    assert.deepEqual(pad.inputs.image, [cropId, 0]);
+    assert.equal(pad.inputs.left, 192);
+    assert.equal(pad.inputs.right, 192);
+    assert.deepEqual(byType('ImageScaleToTotalPixels')[1].inputs.image, [padId, 0]);
+    assert.equal(byType('KSampler')[1].inputs.seed, 7);
+    assert.ok(byType('SaveImage'));
   });
 });
 

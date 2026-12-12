@@ -1,0 +1,319 @@
+/**
+ * The Concept art workflow tab (README: "Description-to-concept-art pipeline").
+ *
+ * The user selects entities and runs one step for all of them at once ("bulk"):
+ *   1. prompts       - a text model (Ollama) writes image prompts from the entity descriptions,
+ *   2. concept images - FLUX in ComfyUI draws concept art from the chosen prompts,
+ *   3. crop          - done by hand in the tab: pick an image and draw a rectangle around the figure,
+ *   4. T-poses       - Qwen-Image-Edit in ComfyUI redraws the cropped figure as a T-pose.
+ *
+ * Before a step starts, the other program is asked to free the graphics card (Ollama for image
+ * steps, ComfyUI for the text step), so only one model is loaded during the whole step.
+ *
+ * Results go straight into the design document: after every single prompt or image the document is
+ * changed and saved, so a run that is cancelled or crashes halfway keeps everything it finished.
+ * Images are saved in an "assets/<entity id>" folder next to the document.
+ */
+
+import * as vscode from 'vscode';
+import { DesignDocument, Entity } from '../model/designDocument';
+import { ConceptFromWebview, ConceptToWebview, ConceptEntityView, ConceptStepId, ImageChoice } from '../shared/messages';
+import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
+import { webviewHtml } from './webviewHtml';
+import {
+  ensureState, addChoice, choose, chooseConceptImage, chosenValue, setCrop, notReadyReason,
+  buildPromptRequest, cleanPrompt, CONCEPT_STEPS,
+} from '../pipeline/conceptArt';
+import { runBulk } from '../pipeline/bulk';
+import { createBackend, unloadOllamaModels, Backend } from '../ai/operations';
+import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow } from '../ai/comfyui';
+import { ComfyError, errorMessage } from '../errors';
+import { comfyuiHost, ollamaHost, operationSettings } from '../settings';
+import { log, reportError } from '../report';
+
+/** How long one T-pose may take. The edit model is large, so the first image can take several minutes. */
+const TPOSE_TIMEOUT_MS = 30 * 60 * 1000;
+
+export class ConceptArtPanel {
+  /** There is at most one concept art tab; opening it again brings the existing one to the front. */
+  private static current: ConceptArtPanel | undefined;
+
+  private document: vscode.TextDocument | undefined;
+  private running = false;
+  private readonly disposables: vscode.Disposable[] = [];
+
+  /** Opens the tab (or shows it if it is already open). */
+  static async show(extensionUri: vscode.Uri): Promise<void> {
+    if (ConceptArtPanel.current) {
+      ConceptArtPanel.current.panel.reveal();
+      return;
+    }
+    // createWebviewPanel opens a new editor tab in the center that contains a webview.
+    const panel = vscode.window.createWebviewPanel('brikstep.conceptArt', 'Concept art', vscode.ViewColumn.Active,
+      { enableScripts: true, retainContextWhenHidden: true });
+    ConceptArtPanel.current = new ConceptArtPanel(panel, extensionUri);
+    const uri = await chooseDesignDocument({ ask: false });
+    if (uri) { await ConceptArtPanel.current.setDocument(uri); } else { ConceptArtPanel.current.sendState(); }
+  }
+
+  private constructor(private readonly panel: vscode.WebviewPanel, private readonly extensionUri: vscode.Uri) {
+    panel.iconPath = new vscode.ThemeIcon('paintcan');
+    this.setResourceRoots();
+    panel.webview.html = webviewHtml(panel.webview, extensionUri, 'conceptArt', 'Concept art');
+    this.disposables.push(
+      panel.webview.onDidReceiveMessage((m: ConceptFromWebview) => this.onMessage(m)),
+      // Any change to the document (from the Game Design tab, a text edit or this tab) refreshes the view.
+      vscode.workspace.onDidChangeTextDocument(e => { if (e.document === this.document) { this.sendState(); } }),
+    );
+    panel.onDidDispose(() => {
+      ConceptArtPanel.current = undefined;
+      this.disposables.forEach(d => d.dispose());
+    });
+  }
+
+  /**
+   * The webview may only load files from the folders listed here: the extension's own files and,
+   * once a document is open, the document's folder (where the generated images are).
+   */
+  private setResourceRoots(): void {
+    const roots = [vscode.Uri.joinPath(this.extensionUri, 'out'), vscode.Uri.joinPath(this.extensionUri, 'media')];
+    if (this.document) { roots.push(this.folder()); }
+    this.panel.webview.options = { enableScripts: true, localResourceRoots: roots };
+  }
+
+  private async setDocument(uri: vscode.Uri): Promise<void> {
+    this.document = await vscode.workspace.openTextDocument(uri);
+    rememberDocument(uri);
+    this.setResourceRoots();
+    this.sendState();
+  }
+
+  /** The folder that contains the design document. */
+  private folder(): vscode.Uri {
+    return vscode.Uri.joinPath(this.document!.uri, '..');
+  }
+
+  private post(message: ConceptToWebview): void {
+    void this.panel.webview.postMessage(message);
+  }
+
+  private status(kind: 'info' | 'error' | 'busy', message: string): void {
+    this.post({ type: 'status', status: { kind, message } });
+  }
+
+  /** Sends the entities and their pipeline results to the webview. */
+  private sendState(): void {
+    if (!this.document) {
+      this.post({ type: 'noDocument', message: 'No design document is open.' });
+      return;
+    }
+    const read = readDesign(this.document);
+    if ('error' in read) {
+      this.post({ type: 'noDocument', message: `The design document cannot be read: ${read.error.message}` });
+      return;
+    }
+    this.post({
+      type: 'state',
+      documentName: vscode.workspace.asRelativePath(this.document.uri),
+      entities: read.design.entities.map(e => this.entityView(e)),
+      running: this.running,
+    });
+  }
+
+  private entityView(e: Entity): ConceptEntityView {
+    const art = e.conceptArt ?? { prompts: [], conceptImages: [], tPoses: [] };
+    // Image paths in the document are relative to its folder; the webview needs a full webview address.
+    const withUri = (c: { value: string; chosen: boolean }): ImageChoice => ({
+      ...c, uri: this.panel.webview.asWebviewUri(vscode.Uri.joinPath(this.folder(), c.value)).toString(),
+    });
+    return {
+      id: e.id,
+      name: e.name,
+      description: e.description,
+      visualType: e.visualType,
+      prompts: art.prompts,
+      conceptImages: art.conceptImages.map(withUri),
+      crop: art.crop,
+      tPoses: art.tPoses.map(withUri),
+      notReady: {
+        prompts: notReadyReason(e, 'prompts') ?? null,
+        conceptImages: notReadyReason(e, 'conceptImages') ?? null,
+        tPoses: notReadyReason(e, 'tPoses') ?? null,
+      },
+    };
+  }
+
+  private async onMessage(message: ConceptFromWebview): Promise<void> {
+    try {
+      switch (message.type) {
+        case 'ready':
+          this.sendState();
+          break;
+        case 'chooseDocument': {
+          const uri = await chooseDesignDocument({ ask: true });
+          if (uri) { await this.setDocument(uri); }
+          break;
+        }
+        case 'openGameDesign':
+          if (this.document) { await openInGameDesign(this.document.uri); }
+          break;
+        case 'run':
+          await this.run(message.step, message.entityIds, Math.min(Math.max(1, message.count), 8));
+          break;
+        case 'choose':
+          await this.change(message.entityId, e => {
+            const state = ensureState(e);
+            if (message.step === 'conceptImages') { chooseConceptImage(state, message.index); } else { choose(state[message.step], message.index); }
+          });
+          break;
+        case 'setCrop':
+          await this.change(message.entityId, e => setCrop(ensureState(e), message.crop));
+          break;
+        case 'editPrompt':
+          await this.change(message.entityId, e => {
+            const prompt = ensureState(e).prompts[message.index];
+            if (prompt && message.value.trim()) { prompt.value = message.value.trim().replace(/\s*\n\s*/g, ' '); }
+          });
+          break;
+      }
+    } catch (error) {
+      this.status('error', reportError(error, 'Concept art'));
+    }
+  }
+
+  /** Changes one entity in the document and saves it. */
+  private async change(entityId: string, fn: (entity: Entity) => void): Promise<DesignDocument> {
+    if (!this.document) { throw new Error('No design document is open.'); }
+    return changeDesign(this.document, d => fn(findEntity(d, entityId)), { save: true });
+  }
+
+  /** Runs one generation step for the selected entities, in bulk. */
+  private async run(step: ConceptStepId, entityIds: string[], count: number): Promise<void> {
+    if (!this.document) { throw new Error('No design document is open.'); }
+    if (this.running) { this.status('info', 'A step is already running. Wait for it to finish or cancel it.'); return; }
+
+    const read = readDesign(this.document);
+    if ('error' in read) { throw read.error; }
+    const selected = read.design.entities.filter(e => entityIds.includes(e.id));
+    const ready = selected.filter(e => !notReadyReason(e, step));
+    const skipped = selected.filter(e => notReadyReason(e, step));
+    if (ready.length === 0) {
+      this.status('info', selected.length === 0 ? 'Select one or more entities first.' : `None of the selected entities is ready for this step: ${skipped.map(e => `${e.name} (${notReadyReason(e, step)})`).join(', ')}.`);
+      return;
+    }
+
+    const label = CONCEPT_STEPS.find(s => s.id === step)!.label;
+    // One item per option to generate, so cancelling stops between two images, not after a whole entity.
+    const items = ready.flatMap(e => Array.from({ length: count }, (_, n) => ({ id: e.id, name: e.name, n: n + 1 })));
+    this.running = true;
+    this.sendState();
+    this.status('busy', `${label}: ${items.length} item(s) for ${ready.length} entit${ready.length === 1 ? 'y' : 'ies'}…`);
+    log(`${label}: starting ${items.length} item(s) for ${ready.map(e => e.name).join(', ')}`);
+
+    try {
+      const work = await this.prepare(step);
+      const result = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Concept art: ${label}`, cancellable: true },
+        (progress, token) => runBulk(items, item => work(item.id), {
+          isCancelled: () => token.isCancellationRequested,
+          onProgress: (finished, total, item) => {
+            progress.report({ increment: 100 / total, message: `${finished} of ${total} done (last: ${item.name})` });
+          },
+        }));
+
+      for (const failure of result.failed) {
+        log(`${label} failed for ${failure.item.name}: ${errorMessage(failure.error)}`);
+      }
+      const parts = [`${label}: ${result.done.length} of ${items.length} done`];
+      if (result.cancelled) { parts.push('cancelled; finished results were kept'); }
+      if (skipped.length > 0) { parts.push(`skipped ${skipped.map(e => `${e.name} (${notReadyReason(e, step)})`).join(', ')}`); }
+      if (result.failed.length > 0) {
+        parts.push(`${result.failed.length} failed`);
+        this.status('error', `${parts.join('; ')}. First error: ${reportError(result.failed[0].error, label)}`);
+      } else {
+        this.status('info', `${parts.join('; ')}.`);
+      }
+    } finally {
+      this.running = false;
+      this.sendState();
+    }
+  }
+
+  /**
+   * Gets ready for a step (frees the graphics card, checks the server) and returns the function
+   * that produces one option for one entity.
+   */
+  private async prepare(step: ConceptStepId): Promise<(entityId: string) => Promise<void>> {
+    const comfy = new ComfyClient(comfyuiHost());
+    if (step === 'prompts') {
+      await comfy.free();
+      const backend = createBackend(operationSettings().describe_entity, ollamaHost());
+      return id => this.generatePrompt(id, backend);
+    }
+    const unloaded = await unloadOllamaModels(ollamaHost());
+    if (unloaded.length > 0) { log(`Unloaded ${unloaded.join(', ')} from Ollama to free the graphics card.`); }
+    if (!await comfy.isAvailable()) {
+      throw new ComfyError(`ComfyUI is not reachable at ${comfyuiHost()}. Start ComfyUI, or change the address in the Brikstep settings.`);
+    }
+    return step === 'conceptImages' ? id => this.generateConceptImage(id, comfy) : id => this.generateTPose(id, comfy);
+  }
+
+  /** The current version of an entity, read from the document just before it is used. */
+  private currentEntity(entityId: string): { design: DesignDocument; entity: Entity } {
+    const read = readDesign(this.document!);
+    if ('error' in read) { throw read.error; }
+    return { design: read.design, entity: findEntity(read.design, entityId) };
+  }
+
+  private async generatePrompt(entityId: string, backend: Backend): Promise<void> {
+    const { design, entity } = this.currentEntity(entityId);
+    // cleanPrompt throws on an unusable reply, so a failed answer is never stored.
+    const prompt = cleanPrompt(await backend.generate(buildPromptRequest(entity, design)));
+    await this.change(entityId, e => addChoice(ensureState(e).prompts, prompt));
+  }
+
+  private async generateConceptImage(entityId: string, comfy: ComfyClient): Promise<void> {
+    const { entity } = this.currentEntity(entityId);
+    const prompt = chosenValue(entity.conceptArt?.prompts);
+    if (!prompt) { throw new Error(`${entity.name} has no chosen prompt.`); }
+    const seed = randomSeed();
+    const promptId = await comfy.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept'));
+    const path = await this.saveImage(comfy, promptId, entityId, `concept-${Date.now()}-${seed}.png`);
+    await this.change(entityId, e => addChoice(ensureState(e).conceptImages, path));
+  }
+
+  private async generateTPose(entityId: string, comfy: ComfyClient): Promise<void> {
+    const { entity } = this.currentEntity(entityId);
+    const concept = chosenValue(entity.conceptArt?.conceptImages);
+    const crop = entity.conceptArt?.crop;
+    if (!concept || !crop) { throw new Error(`${entity.name} needs a chosen, cropped concept image.`); }
+    // ComfyUI cannot read files from the project, so the concept image is uploaded first.
+    const data = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.folder(), concept));
+    const uploaded = await comfy.uploadImage(Buffer.from(data), `brikstep-${entityId}-concept.png`);
+    const seed = randomSeed();
+    const promptId = await comfy.queue(buildTPoseWorkflow(uploaded, crop, seed));
+    const path = await this.saveImage(comfy, promptId, entityId, `tpose-${Date.now()}-${seed}.png`, TPOSE_TIMEOUT_MS);
+    await this.change(entityId, e => addChoice(ensureState(e).tPoses, path));
+  }
+
+  /** Waits for ComfyUI's result, saves it in assets/<entity id>/ and returns that relative path. */
+  private async saveImage(comfy: ComfyClient, promptId: string, entityId: string, fileName: string, timeoutMs?: number): Promise<string> {
+    const [image] = await comfy.waitForImages(promptId, timeoutMs);
+    const data = await comfy.download(image);
+    const relative = `assets/${entityId}/${fileName}`;
+    // workspace.fs.writeFile creates the missing folders as well.
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(this.folder(), relative), data);
+    return relative;
+  }
+}
+
+function findEntity(design: DesignDocument, id: string): Entity {
+  const entity = design.entities.find(e => e.id === id);
+  if (!entity) { throw new Error(`The entity "${id}" no longer exists in the design document.`); }
+  return entity;
+}
+
+/** A random seed for the image models; different seeds give different images for the same prompt. */
+function randomSeed(): number {
+  return Math.floor(Math.random() * 2147483647);
+}

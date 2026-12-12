@@ -301,6 +301,16 @@ export function setMusic(doc: DesignDocument, path: number[], music: string | un
 }
 
 /**
+ * Renames the level or area at the specified path.
+ * @param path - The path to the node: the first number is the level index, the next ones area indexes.
+ * @throws Will throw an error if the path is invalid.
+ */
+export function renameLevelNode(doc: DesignDocument, path: number[], name: string): void {
+  const node = nodesAlongPath(doc, path).pop() as Level | Area;
+  node.name = name;
+}
+
+/**
  * Removes a level or area at the specified path.
  * @param doc - The design document to remove the level or area from.
  * @param path - The path to the level or area.
