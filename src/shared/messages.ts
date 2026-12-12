@@ -81,7 +81,11 @@ export type GameDesignFromWebview =
   | { type: 'reParentEntity'; id: string; parentId?: string }
   | { type: 'removeEntity'; id: string }
   | { type: 'setOperation'; operation: string; provider: string; model: string }
-  | { type: 'refreshModels' };
+  | { type: 'refreshModels' }
+  /** Start Ollama's app, to download more models. */
+  | { type: 'openOllama' }
+  /** Open Ollama's model library website. */
+  | { type: 'browseOllamaModels' };
 
 // ---------------------------------------------------------------------------------------------
 // Concept art tab

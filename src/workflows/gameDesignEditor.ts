@@ -20,6 +20,7 @@ import { webviewHtml } from './webviewHtml';
 import { aiState, saveOperation } from '../settings';
 import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
+import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -146,6 +147,12 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         if (answer === 'Remove') { await change(d => removeEntity(d, message.id)); }
         break;
       }
+      case 'openOllama':
+        await openOllamaApp();
+        break;
+      case 'browseOllamaModels':
+        await openOllamaLibrary();
+        break;
       case 'setOperation':
         await saveOperation(message.operation, message.provider, message.model);
         await sendState();

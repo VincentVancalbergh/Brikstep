@@ -117,7 +117,14 @@ form.append(
   h('div', { class: 'hint', text: 'Choose which model runs each AI operation and where it runs.' }),
   aiSavedIn,
   aiRows, aiNote,
-  h('button', { class: 'secondary', text: 'Refresh models', on: { click: () => send({ type: 'refreshModels' }) } }),
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the list of installed models from Ollama again, for example after downloading one',
+      on: { click: () => send({ type: 'refreshModels' }) } }),
+    h('button', { class: 'link', text: 'Open Ollama', title: "Start Ollama's app, where you can download more models",
+      on: { click: () => send({ type: 'openOllama' }) } }),
+    h('button', { class: 'link', text: 'Browse models', title: "Open Ollama's model library website",
+      on: { click: () => send({ type: 'browseOllamaModels' }) } })),
+  h('div', { class: 'hint', text: 'Downloaded a model in Ollama? Press Refresh models to see it in the lists above.' }),
 );
 
 const errorPanel = h('div', {},
