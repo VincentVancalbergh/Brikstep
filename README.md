@@ -302,6 +302,12 @@ The current state of the game will be stored in the Design Document.
 Brikstep will require using Git as version control.
 Brikstep will highly recommend publishing the repository to a remote one (Github, DevOps, Gitlab, ...).
 
+## Future ideas
+
+Ideas that are not planned yet, kept so they are not forgotten.
+
+- **Several models per task:** allow assigning multiple LLMs to one task, so batch processing can distribute the workload over them (for example two Ollama machines, or a local model and a hosted one, each handling part of the selected entities).
+
 ## Status
 
 Brikstep is in an early phase. The project is being shaped around the sections above, and this README describes its intended purpose.
