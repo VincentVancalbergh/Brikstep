@@ -4,6 +4,7 @@
  *
  * activate() only connects the parts; each part lives in its own file:
  *   - workflows/menu.ts              the side bar menu listing the workflows
+ *   - workflows/aiModelsPanel.ts     the AI models tab (which model runs each step)
  *   - workflows/gameDesignEditor.ts  the Game Design tab (an editor for `*.gdd.md` files)
  *   - workflows/conceptArtPanel.ts   the Concept art tab
  *   - workflows/texturingPanel.ts    the Texturing tab
@@ -13,6 +14,7 @@
 import * as vscode from 'vscode';
 import { WORKFLOWS, WorkflowMenuProvider } from './workflows/menu';
 import { MergeProposalEditorProvider, MERGE_PROPOSAL_VIEW_TYPE } from './workflows/mergeProposalEditor';
+import { AiModelsPanel } from './workflows/aiModelsPanel';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
 import { TexturingPanel } from './workflows/texturingPanel';
@@ -54,6 +56,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   command('brikstep.openWorkflow', async (id: WorkflowId) => {
     switch (id) {
+      case 'aiModels':
+        return AiModelsPanel.show(extensionUri);
       case 'gameDesign':
         return vscode.commands.executeCommand('brikstep.openGameDesign');
       case 'conceptArt':

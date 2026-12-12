@@ -104,7 +104,7 @@ function settingsTarget(): vscode.ConfigurationTarget {
   return vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
 }
 
-/** A short description of where AI model choices are saved, for the Game Design tab. */
+/** A short description of where AI model choices are saved, for the AI models tab. */
 export function settingsLocation(): string {
   return settingsTarget() === vscode.ConfigurationTarget.Workspace
     ? "Saved in this project's .vscode/settings.json, so it is kept with the game in Git."
@@ -132,7 +132,7 @@ function claudeModels(operations: OperationSettings): Promise<ClaudeModelInfo[]>
 }
 
 /**
- * Everything the AI models section of the Game Design tab needs. Asks Ollama and ComfyUI which
+ * Everything the AI models tab needs. Asks Ollama and ComfyUI which
  * models are installed (both at the same time, each giving up after 10 seconds).
  */
 export async function aiState(): Promise<AiState> {

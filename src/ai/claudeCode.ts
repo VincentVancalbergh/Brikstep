@@ -120,7 +120,7 @@ function stop(child: ChildProcess): void {
 /** Model names are passed on the command line, so only plain names such as "sonnet" or "claude-opus-5-5" are allowed. */
 function checkModelName(model: string): void {
   if (!/^[A-Za-z0-9._\-[\]]+$/.test(model)) {
-    throw new AiError(`"${model}" is not a valid Claude model name. Use for example "sonnet", "opus" or "haiku" in the AI models section.`);
+    throw new AiError(`"${model}" is not a valid Claude model name. Use for example "sonnet", "opus" or "haiku" in the AI models tab.`);
   }
 }
 

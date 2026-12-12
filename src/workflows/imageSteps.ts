@@ -1,6 +1,6 @@
 /**
  * Running a ComfyUI step (concept art, T-pose, texturing) with either the workflow built into
- * Brikstep or the user's own custom workflow, and the actions of the AI models section that choose
+ * Brikstep or the user's own custom workflow, and the actions of the AI models tab that choose
  * between them.
  */
 
@@ -35,11 +35,11 @@ export async function prepareStep(comfy: ComfyClient, operation: ImageOperationN
   }
   const kind = IMAGE_MODEL_KIND[operation];
   if (!kind) {
-    throw new ComfyError(`"${IMAGE_OPERATION_LABELS[operation]}" has no workflow built into Brikstep. Make one in ComfyUI, save it with Workflow > Export (API), and choose it in the AI models section of the Game Design tab.`);
+    throw new ComfyError(`"${IMAGE_OPERATION_LABELS[operation]}" has no workflow built into Brikstep. Make one in ComfyUI, save it with Workflow > Export (API), and choose it in the AI models tab.`);
   }
   const installed = await comfy.listModels(kind.folder);
   if (!installed.includes(setting.model)) {
-    throw new ComfyError(`The model "${setting.model}" for "${IMAGE_OPERATION_LABELS[operation]}" is not in ComfyUI's models/${kind.folder} folder. Choose another one in the AI models section of the Game Design tab, or add the file to ComfyUI and restart it.`,
+    throw new ComfyError(`The model "${setting.model}" for "${IMAGE_OPERATION_LABELS[operation]}" is not in ComfyUI's models/${kind.folder} folder. Choose another one in the AI models tab, or add the file to ComfyUI and restart it.`,
       `Installed in ${kind.folder}: ${installed.join(', ') || '(none)'}`);
   }
   return { operation, model: setting.model };

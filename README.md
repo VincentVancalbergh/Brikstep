@@ -25,14 +25,16 @@ The goal is a supporting the person with a great idea in every way to reaching a
 
 Brikstep supports both local and hosted AI models. The user controls, for each operation, which model performs it and where that model is located.
 
-The choices are saved in the project's `.vscode/settings.json` (settings `brikstep.operations` for text models and `brikstep.imageOperations` for image models), so they are kept with the game and tracked by Git. Without an open folder they are saved in the user's VS Code settings. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
+The choices are saved in the project's `.vscode/settings.json` (settings `brikstep.operations` for text models and `brikstep.imageOperations` for image models), so they are kept with the game and tracked by Git. Without an open folder they are saved in the user's VS Code settings.
+
+The choices are made in the **AI models** tab, first in the Brikstep side bar because the models are best set up before anything else. It is a tab of its own, apart from the Game Design tab, because the choices are settings and not part of the design document: a change is saved at once, and the tab never shows the unsaved-changes mark that the design document gets. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
 
 ### Local
 
 Local models run on hardware the user controls.
 
 - **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model. Ollama is used to interact with the LLM.
-- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models section lists each image step (concept art, T-pose) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
+- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models tab lists each image step (concept art, T-pose) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
@@ -63,9 +65,11 @@ The UI is built as a menu in the Primary Side Bar and multiple focus areas in th
 - **Each part opens in the center:** clicking an option opens that part as its own editor tab in the center of VS Code, so the user has plenty of screen space. Each part opens in a separate tab, so they can be used side by side.
 
 In the Brikstep Side bar the user can open the following workflows:
+- AI models (see AI Models)
 - Game Design UI (see Game Design section)
 - Concept art (see Description-to-concept-art pipeline)
 - 3D Entities (see Concept-art-to-3D-model pipeline)
+- Texturing (see Texturing)
 - Rigging (see Rigging; done in the separate Rigstep app)
 - 2D Entities (see Concept-art-to-2D pipeline)
 - Level(area)s (see Concept-art-to-level(-area) pipeline)
@@ -254,7 +258,7 @@ Texturing always uses a custom ComfyUI workflow (see below): Brikstep has none b
 
 Every ComfyUI step (concept art, T-pose, texturing) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
 
-1. **Start:** in the AI models section, *Save it as a starting point…* saves a step's built-in workflow (with Brikstep's markers in place) as a file to drag into ComfyUI. A ComfyUI template works as well.
+1. **Start:** in the AI models tab, *Save it as a starting point…* saves a step's built-in workflow (with Brikstep's markers in place) as a file to drag into ComfyUI. A ComfyUI template works as well.
 2. **Mark the inputs:** Brikstep fills in the step's inputs before each run. In a text box, `{{prompt}}` is replaced by the entity's prompt. A node renamed (right-click, Title) to one of these is filled by Brikstep:
    - "Brikstep prompt": a text node gets the prompt,
    - "Brikstep image": a Load Image node gets the input picture,
@@ -262,7 +266,7 @@ Every ComfyUI step (concept art, T-pose, texturing) can use a workflow the user 
    - "Brikstep crop": an Image Crop node gets the rectangle drawn around the figure (T-pose only; without it the whole concept image is used).
    Every `seed` and `noise_seed` gets a new random number, so each run gives a new option.
 3. **Export:** the workflow is saved with ComfyUI's *Workflow > Export (API)* (the normal Save writes a different format, which Brikstep recognises and explains). The file is best kept in the project, for example in a `comfyui/` folder, so it is tracked by Git.
-4. **Choose it:** *Use a custom workflow…* in the AI models section picks the file for a step; it is stored as a path relative to the project in `brikstep.imageOperations`. Brikstep checks the file when it is chosen and before every run, and shows what is missing (for example a node that still needs its title). *Use the built-in workflow* goes back.
+4. **Choose it:** *Use a custom workflow…* in the AI models tab picks the file for a step; it is stored as a path relative to the project in `brikstep.imageOperations`. Brikstep checks the file when it is chosen and before every run, and shows what is missing (for example a node that still needs its title). *Use the built-in workflow* goes back.
 
 Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for texturing. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
 

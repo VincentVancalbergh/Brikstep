@@ -40,14 +40,14 @@ export async function loadWorkflow(operation: ImageOperationName, path: string):
   try {
     text = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
   } catch {
-    throw new Error(`The custom workflow ${path} cannot be read. Was it moved or deleted? Choose it again in the AI models section of the Game Design tab.`);
+    throw new Error(`The custom workflow ${path} cannot be read. Was it moved or deleted? Choose it again in the AI models tab.`);
   }
   const workflow = readApiWorkflow(text, path);
   checkInputs(workflow, IMAGE_STEP_IO[operation].needs, path);
   return workflow;
 }
 
-/** What is wrong with a step's custom workflow, for the AI models section; undefined when it is fine. */
+/** What is wrong with a step's custom workflow, for the AI models tab; undefined when it is fine. */
 export async function workflowProblem(operation: ImageOperationName, path: string): Promise<string | undefined> {
   try {
     await loadWorkflow(operation, path);

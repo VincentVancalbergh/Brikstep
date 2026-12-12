@@ -18,12 +18,8 @@ import { slug } from '../gdd/markdown';
 import { GameDesignFromWebview, GameDesignToWebview } from '../shared/messages';
 import { changeDesign, readDesign, openAsText, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { aiState, saveOperation, saveImageOperation, forgetModelLists } from '../settings';
 import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
-import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
-import { openComfyUi, openComfyModelFolder, startComfyUi } from './comfyApp';
-import { chooseImageWorkflow, useBuiltInWorkflow, saveStarterWorkflow } from './imageSteps';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -43,7 +39,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         post({ type: 'parseError', message: read.error.message });
         return;
       }
-      post({ type: 'state', design: read.design, presets: presetNames(), ai: await aiState() });
+      post({ type: 'state', design: read.design, presets: presetNames() });
     };
 
     // Whenever the text changes (from this editor, from the concept art pipeline, or a manual edit
@@ -72,11 +68,6 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
 
     switch (message.type) {
       case 'ready':
-        await sendState();
-        break;
-      case 'refreshModels':
-        // Ask Ollama, ComfyUI and Claude Code again which models there are.
-        forgetModelLists();
         await sendState();
         break;
       case 'setName':
@@ -151,42 +142,6 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         if (answer === 'Remove') { await change(d => removeEntity(d, message.id)); }
         break;
       }
-      case 'openOllama':
-        await openOllamaApp();
-        break;
-      case 'browseOllamaModels':
-        await openOllamaLibrary();
-        break;
-      case 'startComfyUi':
-        // When ComfyUI is up, send the state again so its installed models show up.
-        await startComfyUi(() => { void sendState(); });
-        break;
-      case 'openComfyUi':
-        await openComfyUi();
-        break;
-      case 'openComfyModelFolder':
-        await openComfyModelFolder(message.operation);
-        break;
-      case 'chooseImageWorkflow':
-        await chooseImageWorkflow(message.operation);
-        await sendState();
-        break;
-      case 'useBuiltInWorkflow':
-        await useBuiltInWorkflow(message.operation);
-        await sendState();
-        break;
-      case 'saveStarterWorkflow':
-        await saveStarterWorkflow(message.operation);
-        await sendState();
-        break;
-      case 'setImageOperation':
-        await saveImageOperation(message.operation, message.model);
-        await sendState();
-        break;
-      case 'setOperation':
-        await saveOperation(message.operation, message.provider, message.model);
-        await sendState();
-        break;
     }
   }
 }

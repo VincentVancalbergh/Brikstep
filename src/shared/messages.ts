@@ -25,7 +25,7 @@ export interface Status {
   message: string;
 }
 
-/** The AI model settings, as shown in the Game Design tab. */
+/** The AI model settings, as shown in the AI models tab. */
 export interface AiState {
   operations: Record<string, { provider: string; model: string }>;
   operationLabels: Record<string, string>;
@@ -57,7 +57,7 @@ export interface AiState {
 
 /** The workflows listed in the side bar (see the README's User interface section). */
 export type WorkflowId =
-  | 'gameDesign' | 'conceptArt' | 'entities3d' | 'texturing' | 'rigging' | 'entities2d'
+  | 'aiModels' | 'gameDesign' | 'conceptArt' | 'entities3d' | 'texturing' | 'rigging' | 'entities2d'
   | 'levels' | 'music' | 'soundEffects' | 'development';
 
 // ---------------------------------------------------------------------------------------------
@@ -67,7 +67,7 @@ export type WorkflowId =
 /** Messages from the extension to the Game Design webview. */
 export type GameDesignToWebview =
   /** The whole document, sent whenever the file changes. */
-  | { type: 'state'; design: DesignDocument; presets: string[]; ai: AiState }
+  | { type: 'state'; design: DesignDocument; presets: string[] }
   /** The file could not be read; the form is hidden and the message explains why. */
   | { type: 'parseError'; message: string }
   | { type: 'status'; status: Status | null };
@@ -108,7 +108,21 @@ export type GameDesignFromWebview =
    * Move a level or entity (with everything inside it) before, after or inside another one.
    * targetId undefined moves it to the end of the top level.
    */
-  | { type: 'moveTreeItem'; tree: TreeName; id: string; targetId?: string; position: DropPosition }
+  | { type: 'moveTreeItem'; tree: TreeName; id: string; targetId?: string; position: DropPosition };
+
+
+// ---------------------------------------------------------------------------------------------
+// AI models tab
+// ---------------------------------------------------------------------------------------------
+
+/** Messages from the extension to the AI models webview. */
+export type AiModelsToWebview =
+  | { type: 'state'; ai: AiState }
+  | { type: 'status'; status: Status | null };
+
+/** Messages from the AI models webview to the extension. */
+export type AiModelsFromWebview =
+  | { type: 'ready' }
   | { type: 'setOperation'; operation: string; provider: string; model: string }
   /** Choose the ComfyUI model of an image operation. */
   | { type: 'setImageOperation'; operation: string; model: string }

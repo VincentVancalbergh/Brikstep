@@ -58,7 +58,7 @@ export class TexturingPanel {
     this.disposables.push(
       panel.webview.onDidReceiveMessage((m: TexturingFromWebview) => this.onMessage(m)),
       vscode.workspace.onDidChangeTextDocument(e => { if (e.document === this.document) { void this.sendState(); } }),
-      // The chosen workflow lives in the settings; show changes made in the Game Design tab.
+      // The chosen workflow lives in the settings; show changes made in the AI models tab.
       vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('brikstep.imageOperations')) { void this.sendState(); } }),
     );
     panel.onDidDispose(() => {

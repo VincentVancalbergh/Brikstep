@@ -19,8 +19,11 @@ export interface Workflow {
   built: boolean;
 }
 
-/** The workflows in the order of the README. */
+/** The workflows in the order of the README, after the AI models tab. */
 export const WORKFLOWS: Workflow[] = [
+  // First, because the AI models are best set up before anything else.
+  { id: 'aiModels', label: 'AI models', icon: 'hubot', built: true,
+    description: 'Which AI model runs each step, and where: Ollama, a hosted provider, Claude Code, or ComfyUI for images and 3D models.' },
   { id: 'gameDesign', label: 'Game Design', icon: 'book', built: true,
     description: 'The core definition of the game: the design document.' },
   { id: 'conceptArt', label: 'Concept art', icon: 'paintcan', built: true,
