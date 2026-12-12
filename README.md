@@ -25,14 +25,14 @@ The goal is a supporting the person with a great idea in every way to reaching a
 
 Brikstep supports both local and hosted AI models. The user controls, for each operation, which model performs it and where that model is located.
 
-The choices are saved in the project's `.vscode/settings.json` (setting `brikstep.operations`), so they are kept with the game and tracked by Git. Without an open folder they are saved in the user's VS Code settings. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
+The choices are saved in the project's `.vscode/settings.json` (settings `brikstep.operations` for text models and `brikstep.imageOperations` for image models), so they are kept with the game and tracked by Git. Without an open folder they are saved in the user's VS Code settings. The Ollama and ComfyUI addresses (`brikstep.ollamaHost`, `brikstep.comfyuiHost`) are ordinary VS Code settings and can be set for the user or per project.
 
 ### Local
 
 Local models run on hardware the user controls.
 
 - **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model. Ollama is used to interact with the LLM.
-- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models.
+- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models section lists each image step (concept art, T-pose) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs.
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.

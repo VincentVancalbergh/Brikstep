@@ -53,6 +53,28 @@ describe('buildTPoseWorkflow', () => {
   });
 });
 
+describe('chosen image models', () => {
+  it('both workflows load the model they are given', () => {
+    const flux = buildFluxWorkflow('a knight', 1, 768, 1024, 'p', 'other-flux.safetensors') as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+    assert.equal(flux['1'].inputs.ckpt_name, 'other-flux.safetensors');
+    const tpose = buildTPoseWorkflow('k.png', { x: 0, y: 0, width: 100, height: 200 }, 1, 'p', 'qwen_image_edit_2511.safetensors') as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+    assert.equal(tpose['1'].inputs.unet_name, 'qwen_image_edit_2511.safetensors');
+  });
+
+  it('listModels returns the files of a model folder, and [] when ComfyUI cannot be reached', async () => {
+    let asked = '';
+    globalThis.fetch = ((url: string) => { asked = url; return Promise.resolve({ ok: true, json: async () => ['a.safetensors'] }); }) as unknown as typeof fetch;
+    try {
+      assert.deepEqual(await new ComfyClient('http://h:1').listModels('checkpoints'), ['a.safetensors']);
+      assert.equal(asked, 'http://h:1/models/checkpoints');
+      globalThis.fetch = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
+      assert.deepEqual(await new ComfyClient('http://h:1').listModels('checkpoints'), []);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+});
+
 describe('ComfyClient', () => {
   describe('queue', () => {
     it('should post to the correct URL and return the prompt_id', async () => {

@@ -91,6 +91,8 @@ const entityEditor = h('div', { class: 'editor-box' });
 const aiRows = h('div');
 const aiNote = h('div', { class: 'hint' });
 const aiSavedIn = h('div', { class: 'hint' });
+const imageRows = h('div');
+const imageNote = h('div', { class: 'hint' });
 
 for (const section of GDD_SECTIONS) {
   form.append(h('h2', { text: section.heading }));
@@ -116,15 +118,21 @@ form.append(
   h('h2', { text: 'AI models' }),
   h('div', { class: 'hint', text: 'Choose which model runs each AI operation and where it runs.' }),
   aiSavedIn,
+  h('h3', { text: 'Text models' }),
+  h('div', { class: 'hint', text: 'Operations that write text run in Ollama or a hosted provider.' }),
   aiRows, aiNote,
   h('div', { class: 'toolbar' },
-    h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the list of installed models from Ollama again, for example after downloading one',
-      on: { click: () => send({ type: 'refreshModels' }) } }),
     h('button', { class: 'link', text: 'Open Ollama', title: "Start Ollama's app, where you can download more models",
       on: { click: () => send({ type: 'openOllama' }) } }),
     h('button', { class: 'link', text: 'Browse models', title: "Open Ollama's model library website",
       on: { click: () => send({ type: 'browseOllamaModels' }) } })),
-  h('div', { class: 'hint', text: 'Downloaded a model in Ollama? Press Refresh models to see it in the lists above.' }),
+  h('h3', { text: 'Image models' }),
+  h('div', { class: 'hint', text: 'Steps that create images run in ComfyUI. Each uses one model file from a ComfyUI models folder.' }),
+  imageRows, imageNote,
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the lists of installed models from Ollama and ComfyUI again, for example after downloading one',
+      on: { click: () => send({ type: 'refreshModels' }) } })),
+  h('div', { class: 'hint', text: 'Downloaded a model in Ollama, or added one to ComfyUI (restart ComfyUI after adding files)? Press Refresh models to see it in the lists.' }),
 );
 
 const errorPanel = h('div', {},
@@ -360,6 +368,24 @@ function renderAi(ai: AiState): void {
       return h('div', { class: 'ai-row' }, h('span', { text: ai.operationLabels[operation] ?? operation }), provider, model);
     }),
   );
+  imageRows.replaceChildren(...Object.keys(ai.imageOperations).map(operation => {
+    const listId = `image-models-${operation}`;
+    // ComfyUI is the only place image steps can run, so the provider is shown but cannot be changed.
+    const provider = h('select', { attrs: { 'aria-label': 'Provider', disabled: '' } },
+      ...Object.entries(ai.imageProviderLabels).map(([value, label]) => h('option', { text: label, attrs: { value } })));
+    const installed = ai.imageModels[operation] ?? [];
+    const chosen = ai.imageOperations[operation].model;
+    const model = h('input', { attrs: { type: 'text', list: listId, value: chosen, 'aria-label': 'Model' } });
+    model.addEventListener('change', () => { if (model.value.trim()) { send({ type: 'setImageOperation', operation, model: model.value }); } });
+    const missing = ai.comfyReachable && !installed.includes(chosen);
+    return h('div', {},
+      h('datalist', { attrs: { id: listId } }, ...installed.map(m => h('option', { attrs: { value: m } }))),
+      h('div', { class: 'ai-row' }, h('span', { text: ai.imageOperationLabels[operation] ?? operation }), provider, model),
+      h('div', { class: missing ? 'hint error-text' : 'hint', text: missing
+        ? `Not installed in ComfyUI. Needs ${ai.imageModelHints[operation]}.`
+        : `Needs ${ai.imageModelHints[operation]}.` }));
+  }));
+  imageNote.textContent = ai.comfyReachable ? '' : `ComfyUI is not reachable at ${ai.comfyuiHost}, so its installed models cannot be listed. Is it running?`;
   aiSavedIn.textContent = ai.savedIn;
   aiNote.textContent = ai.ollamaModels.length === 0 ? `No local models found at ${ai.ollamaHost}. Is Ollama running?` : '';
 }

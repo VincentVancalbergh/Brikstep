@@ -28,7 +28,8 @@ import { runBulk } from '../pipeline/bulk';
 import { createBackend, unloadOllamaModels, checkOllama, Backend } from '../ai/operations';
 import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow } from '../ai/comfyui';
 import { ComfyError, errorMessage } from '../errors';
-import { comfyuiHost, ollamaHost, operationSettings } from '../settings';
+import { comfyuiHost, ollamaHost, operationSettings, imageOperationSettings } from '../settings';
+import { IMAGE_MODEL_KIND, IMAGE_OPERATION_LABELS, ImageOperationName } from '../ai/imageOperations';
 import { log, reportError } from '../report';
 
 /** How long one T-pose may take. The edit model is large, so the first image can take several minutes. */
@@ -258,7 +259,16 @@ export class ConceptArtPanel {
     if (!await comfy.isAvailable()) {
       throw new ComfyError(`ComfyUI is not reachable at ${comfyuiHost()}. Start ComfyUI, or change the address in the Brikstep settings.`);
     }
-    return step === 'conceptImages' ? id => this.generateConceptImage(id, comfy) : id => this.generateTPose(id, comfy);
+    // Check that the chosen model is installed, so a typo is reported before anything runs.
+    const operation: ImageOperationName = step === 'conceptImages' ? 'generate_concept_art' : 'generate_tpose';
+    const model = imageOperationSettings()[operation].model;
+    const { folder } = IMAGE_MODEL_KIND[operation];
+    const installed = await comfy.listModels(folder);
+    if (!installed.includes(model)) {
+      throw new ComfyError(`The model "${model}" for "${IMAGE_OPERATION_LABELS[operation]}" is not in ComfyUI's models/${folder} folder. Choose another one in the AI models section of the Game Design tab, or add the file to ComfyUI and restart it.`,
+        `Installed in ${folder}: ${installed.join(', ') || '(none)'}`);
+    }
+    return step === 'conceptImages' ? id => this.generateConceptImage(id, comfy, model) : id => this.generateTPose(id, comfy, model);
   }
 
   /** The current version of an entity, read from the document just before it is used. */
@@ -275,17 +285,17 @@ export class ConceptArtPanel {
     await this.change(entityId, e => addChoice(ensureState(e).prompts, prompt));
   }
 
-  private async generateConceptImage(entityId: string, comfy: ComfyClient): Promise<void> {
+  private async generateConceptImage(entityId: string, comfy: ComfyClient, model: string): Promise<void> {
     const { entity } = this.currentEntity(entityId);
     const prompt = chosenValue(entity.conceptArt?.prompts);
     if (!prompt) { throw new Error(`${entity.name} has no chosen prompt.`); }
     const seed = randomSeed();
-    const promptId = await comfy.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept'));
+    const promptId = await comfy.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept', model));
     const path = await this.saveImage(comfy, promptId, entityId, `concept-${Date.now()}-${seed}.png`);
     await this.change(entityId, e => addChoice(ensureState(e).conceptImages, path));
   }
 
-  private async generateTPose(entityId: string, comfy: ComfyClient): Promise<void> {
+  private async generateTPose(entityId: string, comfy: ComfyClient, model: string): Promise<void> {
     const { entity } = this.currentEntity(entityId);
     const concept = chosenValue(entity.conceptArt?.conceptImages);
     const crop = entity.conceptArt?.crop;
@@ -294,7 +304,7 @@ export class ConceptArtPanel {
     const data = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.folder(), concept));
     const uploaded = await comfy.uploadImage(Buffer.from(data), `brikstep-${entityId}-concept.png`);
     const seed = randomSeed();
-    const promptId = await comfy.queue(buildTPoseWorkflow(uploaded, crop, seed));
+    const promptId = await comfy.queue(buildTPoseWorkflow(uploaded, crop, seed, 'brikstep-tpose', model));
     const path = await this.saveImage(comfy, promptId, entityId, `tpose-${Date.now()}-${seed}.png`, TPOSE_TIMEOUT_MS);
     await this.change(entityId, e => addChoice(ensureState(e).tPoses, path));
   }

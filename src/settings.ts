@@ -8,6 +8,11 @@ import {
   OPERATION_NAMES, OPERATION_LABELS, PROVIDER_LABELS, OperationName, ProviderName, OperationSettings,
   withDefaults, listOllamaModels,
 } from './ai/operations';
+import {
+  IMAGE_OPERATION_NAMES, IMAGE_OPERATION_LABELS, IMAGE_PROVIDER_LABELS, IMAGE_MODEL_KIND,
+  ImageOperationName, ImageOperationSettings, imageWithDefaults,
+} from './ai/imageOperations';
+import { ComfyClient } from './ai/comfyui';
 import type { AiState } from './shared/messages';
 
 /** vscode.workspace.getConfiguration('brikstep') reads every setting whose name starts with "brikstep.". */
@@ -46,6 +51,21 @@ export async function saveOperation(operation: string, provider: string, model: 
   await config().update('operations', operations, settingsTarget());
 }
 
+/** The ComfyUI model chosen for every image operation, with defaults for anything not set. */
+export function imageOperationSettings(): ImageOperationSettings {
+  return imageWithDefaults(config().get('imageOperations'));
+}
+
+/** Saves the model for one image operation; the provider is always ComfyUI. Saved like saveOperation. */
+export async function saveImageOperation(operation: string, model: string): Promise<void> {
+  if (!IMAGE_OPERATION_NAMES.includes(operation as ImageOperationName)) {
+    throw new Error(`Unknown image operation: ${operation}`);
+  }
+  const operations = imageOperationSettings();
+  operations[operation as ImageOperationName] = { provider: 'comfyui', model: model.trim() };
+  await config().update('imageOperations', imageWithDefaults(operations), settingsTarget());
+}
+
 /** Where AI model choices are saved: the open project if there is one, otherwise the user's settings. */
 function settingsTarget(): vscode.ConfigurationTarget {
   return vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
@@ -58,13 +78,29 @@ export function settingsLocation(): string {
     : 'No folder is open, so this is saved in your VS Code user settings.';
 }
 
-/** Everything the AI models section of the Game Design tab needs. Asks Ollama which models are installed. */
+/**
+ * Everything the AI models section of the Game Design tab needs. Asks Ollama and ComfyUI which
+ * models are installed (both at the same time, each giving up after 10 seconds).
+ */
 export async function aiState(): Promise<AiState> {
+  const comfy = new ComfyClient(comfyuiHost());
+  const [ollamaModels, comfyReachable, ...imageModelLists] = await Promise.all([
+    listOllamaModels(ollamaHost()),
+    comfy.isAvailable(),
+    ...IMAGE_OPERATION_NAMES.map(op => comfy.listModels(IMAGE_MODEL_KIND[op].folder)),
+  ]);
   return {
+    imageOperations: imageOperationSettings(),
+    imageOperationLabels: IMAGE_OPERATION_LABELS,
+    imageProviderLabels: IMAGE_PROVIDER_LABELS,
+    imageModels: Object.fromEntries(IMAGE_OPERATION_NAMES.map((op, i) => [op, imageModelLists[i]])),
+    imageModelHints: Object.fromEntries(IMAGE_OPERATION_NAMES.map(op => [op, `${IMAGE_MODEL_KIND[op].kind} from ComfyUI's models/${IMAGE_MODEL_KIND[op].folder} folder`])),
+    comfyuiHost: comfyuiHost(),
+    comfyReachable,
     operations: operationSettings(),
     operationLabels: OPERATION_LABELS,
     providerLabels: PROVIDER_LABELS,
-    ollamaModels: await listOllamaModels(ollamaHost()),
+    ollamaModels,
     ollamaHost: ollamaHost(),
     savedIn: settingsLocation(),
   };

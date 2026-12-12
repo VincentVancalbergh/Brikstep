@@ -17,7 +17,7 @@ import { slug } from '../gdd/markdown';
 import { GameDesignFromWebview, GameDesignToWebview } from '../shared/messages';
 import { changeDesign, readDesign, openAsText, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { aiState, saveOperation } from '../settings';
+import { aiState, saveOperation, saveImageOperation } from '../settings';
 import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
 import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
@@ -152,6 +152,10 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
       case 'browseOllamaModels':
         await openOllamaLibrary();
+        break;
+      case 'setImageOperation':
+        await saveImageOperation(message.operation, message.model);
+        await sendState();
         break;
       case 'setOperation':
         await saveOperation(message.operation, message.provider, message.model);

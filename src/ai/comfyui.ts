@@ -26,11 +26,12 @@ export interface ComfyImageRef {
  * @param width - The width of the generated image.
  * @param height - The height of the generated image.
  * @param filenamePrefix - The prefix for the generated image filename.
+ * @param model - The FLUX schnell checkpoint file in ComfyUI's models/checkpoints folder.
  * @returns A workflow graph as a Record<string, unknown>.
  */
-export function buildFluxWorkflow(prompt: string, seed: number, width = 768, height = 1024, filenamePrefix = 'brikstep'): Record<string, unknown> {
+export function buildFluxWorkflow(prompt: string, seed: number, width = 768, height = 1024, filenamePrefix = 'brikstep', model = 'flux1-schnell-fp8.safetensors'): Record<string, unknown> {
   return {
-    '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'flux1-schnell-fp8.safetensors' } }, // Loads the model
+    '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } }, // Loads the model
     '2': { class_type: 'CLIPTextEncode', inputs: { clip: ['1', 1], text: prompt } }, // Encodes the prompt
     '3': { class_type: 'CLIPTextEncode', inputs: { clip: ['1', 1], text: '' } }, // Empty negative prompt (FLUX schnell ignores it at cfg 1)
     '4': { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } }, // Blank canvas
@@ -52,13 +53,14 @@ export const TPOSE_INSTRUCTION =
  * @param imageName - The name ComfyUI gave the image when it was uploaded (see ComfyClient.uploadImage).
  * @param crop - The rectangle around the figure, in pixels of the concept image.
  * @param seed - The random seed; different seeds give different T-pose options.
+ * @param model - The Qwen-Image-Edit file in ComfyUI's models/diffusion_models folder.
  */
-export function buildTPoseWorkflow(imageName: string, crop: { x: number; y: number; width: number; height: number }, seed: number, filenamePrefix = 'brikstep-tpose'): Record<string, unknown> {
+export function buildTPoseWorkflow(imageName: string, crop: { x: number; y: number; width: number; height: number }, seed: number, filenamePrefix = 'brikstep-tpose', model = 'qwen_image_edit_2509_fp8_e4m3fn.safetensors'): Record<string, unknown> {
   // A T-pose is much wider than a figure with lowered arms. Without extra room on both sides the
   // outstretched arms would be cut off at the edges, so 40% of the crop width is added left and right.
   const pad = Math.round(crop.width * 0.4);
   return {
-    '1': { class_type: 'UNETLoader', inputs: { unet_name: 'qwen_image_edit_2509_fp8_e4m3fn.safetensors', weight_dtype: 'default' } }, // Loads the image-editing model
+    '1': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } }, // Loads the image-editing model
     '2': { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_2.5_vl_7b_fp8_scaled.safetensors', type: 'qwen_image' } }, // Loads the model that reads the instruction and the image
     '3': { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } }, // Converts between pixels and the model's internal format
     '4': { class_type: 'LoadImage', inputs: { image: imageName } }, // The uploaded concept image
@@ -204,6 +206,19 @@ export class ComfyClient {
       });
     } catch {
       // ComfyUI is not running, so there is nothing to free.
+    }
+  }
+
+  /**
+   * Lists the model files in one of ComfyUI's model folders, such as "checkpoints".
+   * Returns an empty list when ComfyUI cannot be reached within 10 seconds.
+   */
+  async listModels(folder: string): Promise<string[]> {
+    try {
+      const response = await fetch(`${this.host}/models/${encodeURIComponent(folder)}`, { signal: AbortSignal.timeout(10000) });
+      return response.ok ? (await response.json()) as string[] : [];
+    } catch {
+      return [];
     }
   }
 

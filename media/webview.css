@@ -17,6 +17,7 @@ h1 { font-size: 1.6em; font-weight: 600; margin: 0.4em 0; }
 h2 { font-size: 1.2em; font-weight: 600; margin: 1.6em 0 0.4em; padding-bottom: 4px; border-bottom: 1px solid var(--vscode-panel-border); }
 h3 { font-size: 1em; font-weight: 600; margin: 1em 0 0.3em; }
 .hint, .planned { color: var(--vscode-descriptionForeground); }
+.hint.error-text { color: var(--vscode-errorForeground); }
 .hint { font-size: 0.9em; margin: 2px 0 6px; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }

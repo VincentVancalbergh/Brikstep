@@ -32,6 +32,16 @@ export interface AiState {
   ollamaHost: string;
   /** Where the choices are saved, in words for the user. */
   savedIn: string;
+  /** The image operations (run in ComfyUI): the chosen model of each, and their labels. */
+  imageOperations: Record<string, { provider: string; model: string }>;
+  imageOperationLabels: Record<string, string>;
+  imageProviderLabels: Record<string, string>;
+  /** For each image operation, the model files installed in its ComfyUI folder. */
+  imageModels: Record<string, string[]>;
+  /** For each image operation, what kind of model it needs and where ComfyUI keeps it. */
+  imageModelHints: Record<string, string>;
+  comfyuiHost: string;
+  comfyReachable: boolean;
 }
 
 /** The workflows listed in the side bar (see the README's User interface section). */
@@ -81,6 +91,8 @@ export type GameDesignFromWebview =
   | { type: 'reParentEntity'; id: string; parentId?: string }
   | { type: 'removeEntity'; id: string }
   | { type: 'setOperation'; operation: string; provider: string; model: string }
+  /** Choose the ComfyUI model of an image operation. */
+  | { type: 'setImageOperation'; operation: string; model: string }
   | { type: 'refreshModels' }
   /** Start Ollama's app, to download more models. */
   | { type: 'openOllama' }
