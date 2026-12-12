@@ -10,6 +10,9 @@
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      // Do not stop in the code of other extensions (built-in ones such as Copilot, or installed ones):
+      // their own errors are not Brikstep's, and would otherwise pause the debugger.
+      "skipFiles": ["<node_internals>/**", "**/resources/app/extensions/**", "**/.vscode/extensions/**"],
       "preLaunchTask": "npm: build"
     },
     {
@@ -20,6 +23,9 @@
       "request": "launch",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}", "${input:testFolder}"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      // Do not stop in the code of other extensions (built-in ones such as Copilot, or installed ones):
+      // their own errors are not Brikstep's, and would otherwise pause the debugger.
+      "skipFiles": ["<node_internals>/**", "**/resources/app/extensions/**", "**/.vscode/extensions/**"],
       "preLaunchTask": "npm: build"
     }
   ],
