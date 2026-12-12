@@ -1,12 +1,13 @@
 /**
- * This file defines the data structures used in the design document,
- * including the main DesignDocument interface and related interfaces for
- * levels, areas, and entities. It also provides utility functions to
- * create an empty design, add entities, re-parent entities, and retrieve
- * the entity chain.
+ * This file defines the data structures of the game design document (GDD):
+ * the main DesignDocument interface and the levels, areas and entities inside it.
+ * It also provides helper functions to create an empty design and to change the
+ * level and entity trees.
+ *
+ * The GDD is stored on disk as a Markdown file (see src/gdd/markdown.ts, which
+ * converts between that file and these objects). The objects here are the
+ * in-memory form the UI works with.
  */
-
-import type { EntityPipeline } from '../pipeline/pipeline'; // import type only borrows the type for checking and adds no code at runtime
 
 export interface DesignDocument {
   name: string;
@@ -20,6 +21,8 @@ export interface DesignDocument {
   controls: string;
   engine: string;
   multiplayerModel: string;
+  /** The game's user interface: the menus and the parts of the in-game HUD. */
+  ui: { menus: string[]; hud: string[] };
   levels: Level[];
   entities: Entity[];
   globalSystems: string[];
@@ -27,7 +30,11 @@ export interface DesignDocument {
   winLoseAndSaveRules: string; // Changed from string[] to string
   storyAndWorldSetting: string; // Changed from string[] to string
   scopeAndMilestones: string; // Changed from string[] to string
-  pipelines?: { [entityId: string]: EntityPipeline }; // the 3D pipeline progress of each entity, keyed by entity id; optional so older design files still load
+  /**
+   * Sections of the Markdown file whose headings Brikstep does not know.
+   * They are kept as raw text and written back unchanged, so manual additions are never lost.
+   */
+  extraSections?: string[];
 }
 
 export interface Level {
@@ -51,6 +58,48 @@ export interface Entity {
   soundEffects: string[];
   mechanics: { [key: string]: any };
   parentId?: string;
+  /** How the entity is drawn in the game; decides which asset pipeline applies. */
+  visualType?: VisualType;
+  /** Results of the concept art pipeline for this entity, once it has run. */
+  conceptArt?: ConceptArtState;
+}
+
+/** The visual types an entity can have (see the README's Entities list). */
+export const VISUAL_TYPES = [
+  '3D',
+  '2D sprite (image to video)',
+  '2D sprite (base character and posing)',
+  'Vector',
+  'Skeletal sprite',
+] as const;
+
+/** One of the VISUAL_TYPES. `typeof VISUAL_TYPES[number]` means "any value in that list". */
+export type VisualType = typeof VISUAL_TYPES[number];
+
+/**
+ * One generated option in a pipeline step, such as a prompt or an image.
+ * For images, value is the file path relative to the GDD file's folder.
+ * chosen marks the option the user picked to continue with (at most one per list).
+ */
+export interface Choice {
+  value: string;
+  chosen: boolean;
+}
+
+/** A rectangle in pixels, used to crop the chosen concept image to the figure. */
+export interface CropArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Everything the concept art pipeline has produced for one entity. */
+export interface ConceptArtState {
+  prompts: Choice[];
+  conceptImages: Choice[];
+  crop?: CropArea;
+  tPoses: Choice[];
 }
 
 /**
@@ -70,6 +119,7 @@ export function createEmptyDesign(): DesignDocument {
     controls: "",
     engine: "",
     multiplayerModel: "",
+    ui: { menus: [], hud: [] },
     levels: [],
     entities: [],
     globalSystems: [],
@@ -328,11 +378,6 @@ export function removeEntity(doc: DesignDocument, id: string): void {
   }
 
   const entity = doc.entities[entityIndex];
-  const parent = doc.entities.find(e => e.id === entity.parentId);
-
-  if (parent) {
-    parent.mechanics = { ...parent.mechanics, ...entity.mechanics };
-  }
 
   doc.entities.splice(entityIndex, 1);
 
@@ -341,8 +386,6 @@ export function removeEntity(doc: DesignDocument, id: string): void {
       child.parentId = entity.parentId;
     }
   }
-
-  delete doc.pipelines?.[id]; // Remove the pipeline associated with the removed entity
 }
 
 /**

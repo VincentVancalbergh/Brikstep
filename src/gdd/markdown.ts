@@ -1,0 +1,480 @@
+/**
+ * Converts between the game design document's Markdown file and the DesignDocument object.
+ *
+ *   serializeGdd(doc)  -> Markdown text, with the fixed headings described in the README
+ *   parseGdd(text)     -> DesignDocument, or a GddParseError that says what is wrong and on which line
+ *
+ * The two are each other's opposite: parsing what serializeGdd wrote gives back the same document
+ * (the tests in src/test/markdown.test.ts check this).
+ *
+ * The parser is careful never to lose information. Content it does not understand inside a known
+ * section is reported as an error instead of being dropped, and whole sections with unknown
+ * headings are kept as raw text and written back at the end. Because the extension never saves a
+ * document it could not parse, a manual edit can never be silently thrown away.
+ *
+ * This file does not import VS Code, so it can be unit tested with plain Node.
+ */
+
+import {
+  DesignDocument, Level, Area, Entity, Choice, ConceptArtState, CropArea,
+  createEmptyDesign, VISUAL_TYPES, VisualType,
+} from '../model/designDocument';
+import { GDD_SECTIONS, SimpleField, setField, getField } from '../model/fields';
+import { GddParseError } from '../errors';
+
+/** The heading used when the game has no name yet. */
+export const UNTITLED = 'Untitled game';
+
+/** Sub-headings under each entity, in the order they are written. */
+const ENTITY_HEADINGS = {
+  description: 'Description',
+  visualHints: 'Visual hints',
+  animations: 'Animations',
+  soundEffects: 'Sound effects',
+  mechanics: 'Mechanics',
+  conceptArt: 'Concept art',
+};
+
+/** Sub-headings of an entity's concept art section. */
+const CONCEPT_HEADINGS = {
+  prompts: 'Prompts',
+  conceptImages: 'Concept images',
+  crop: 'Crop',
+  tPoses: 'T-poses',
+};
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------------------------
+
+/** Turns a design document into Markdown text. */
+export function serializeGdd(doc: DesignDocument): string {
+  // Each entry of `out` is one line; they are joined with newlines at the end.
+  const out: string[] = [];
+  out.push(`# ${doc.name.trim() || UNTITLED}`, '');
+
+  for (const section of GDD_SECTIONS) {
+    out.push(`## ${section.heading}`, '');
+    if (section.field) {
+      writeFieldBody(out, getField(doc, section.field.key));
+    }
+    for (const sub of section.subfields ?? []) {
+      out.push(`### ${sub.label}`, '');
+      writeFieldBody(out, getField(doc, sub.key));
+    }
+    if (section.tree === 'levels') {
+      doc.levels.forEach(level => writeLevelNode(out, level, 3));
+    }
+    if (section.tree === 'entities') {
+      doc.entities.forEach(entity => writeEntity(out, entity));
+    }
+  }
+
+  for (const extra of doc.extraSections ?? []) {
+    out.push(extra.trim(), '');
+  }
+
+  // Remove trailing blank lines and end the file with exactly one newline.
+  while (out.length > 0 && out[out.length - 1] === '') { out.pop(); }
+  return out.join('\n') + '\n';
+}
+
+/** Writes the body of a simple field: free text, or one bullet per list item. */
+function writeFieldBody(out: string[], value: string | string[]): void {
+  if (Array.isArray(value)) {
+    if (value.length > 0) {
+      value.forEach(item => out.push(`- ${oneLine(item)}`));
+      out.push('');
+    }
+  } else if (value.trim()) {
+    out.push(escapeText(value.trim()), '');
+  }
+}
+
+/** Writes a level or area heading, its music, and its children one heading level deeper. */
+function writeLevelNode(out: string[], node: Level | Area, depth: number): void {
+  if (depth > 6) {
+    // Markdown only has six heading levels. The UI never creates deeper areas; this guards manual edits.
+    throw new GddParseError(`The area "${node.name}" is nested too deeply; areas can be nested at most three deep.`);
+  }
+  out.push(`${'#'.repeat(depth)} ${oneLine(node.name)}`, '');
+  if (node.music) {
+    out.push(property('Music', node.music), '');
+  }
+  const children = 'areas' in node ? node.areas : node.subareas;
+  children.forEach(child => writeLevelNode(out, child, depth + 1));
+}
+
+/** Writes one entity: its heading, its properties and its sub-sections. */
+function writeEntity(out: string[], e: Entity): void {
+  out.push(`### ${oneLine(e.name)}`, '');
+  out.push(property('ID', e.id));
+  if (e.parentId) { out.push(property('Parent', e.parentId)); }
+  if (e.visualType) { out.push(property('Visual type', e.visualType)); }
+  out.push('');
+
+  out.push(`#### ${ENTITY_HEADINGS.description}`, '');
+  writeFieldBody(out, e.description);
+  out.push(`#### ${ENTITY_HEADINGS.visualHints}`, '');
+  writeFieldBody(out, e.visualHints);
+  out.push(`#### ${ENTITY_HEADINGS.animations}`, '');
+  writeFieldBody(out, e.animations);
+  out.push(`#### ${ENTITY_HEADINGS.soundEffects}`, '');
+  writeFieldBody(out, e.soundEffects);
+  out.push(`#### ${ENTITY_HEADINGS.mechanics}`, '');
+  writeFieldBody(out, Object.entries(e.mechanics).map(([k, v]) => `${k}: ${v}`));
+
+  if (e.conceptArt) {
+    const c = e.conceptArt;
+    out.push(`#### ${ENTITY_HEADINGS.conceptArt}`, '');
+    out.push(`##### ${CONCEPT_HEADINGS.prompts}`, '');
+    writeChoices(out, c.prompts, () => undefined);
+    out.push(`##### ${CONCEPT_HEADINGS.conceptImages}`, '');
+    writeChoices(out, c.conceptImages, i => `Concept ${i + 1}`);
+    out.push(`##### ${CONCEPT_HEADINGS.crop}`, '');
+    if (c.crop) {
+      out.push(property('Area', `${c.crop.x}, ${c.crop.y}, ${c.crop.width}, ${c.crop.height}`), '');
+    }
+    out.push(`##### ${CONCEPT_HEADINGS.tPoses}`, '');
+    writeChoices(out, c.tPoses, i => `T-pose ${i + 1}`);
+  }
+}
+
+/**
+ * Writes a checklist. `imageLabel` returns undefined for text options (prompts), or the
+ * alt text for image options, which are then written as Markdown images.
+ */
+function writeChoices(out: string[], choices: Choice[], imageLabel: (index: number) => string | undefined): void {
+  if (choices.length === 0) { return; }
+  choices.forEach((choice, i) => {
+    const label = imageLabel(i);
+    // Paths with spaces must be wrapped in <...> to stay a valid Markdown image link.
+    const target = /\s/.test(choice.value) ? `<${choice.value}>` : choice.value;
+    const text = label === undefined ? oneLine(choice.value) : `![${label}](${target})`;
+    out.push(`- [${choice.chosen ? 'x' : ' '}] ${text}`);
+  });
+  out.push('');
+}
+
+/** A property bullet: `- **Name:** value`. */
+function property(name: string, value: string): string {
+  return `- **${name}:** ${oneLine(value)}`;
+}
+
+/** List items and headings must stay on one line, so newlines become spaces. */
+function oneLine(text: string): string {
+  return text.replace(/\s*\r?\n\s*/g, ' ').trim();
+}
+
+/**
+ * Free text may contain lines that start with '#', which Markdown would read as headings.
+ * Those lines get a backslash in front ("\#"), which Markdown shows as a plain '#'.
+ */
+function escapeText(text: string): string {
+  return text.split(/\r?\n/).map(line => (/^\s*#/.test(line) ? line.replace('#', '\\#') : line)).join('\n');
+}
+
+/** Reverses escapeText. */
+function unescapeText(text: string): string {
+  return text.split('\n').map(line => (/^\s*\\#/.test(line) ? line.replace('\\#', '#') : line)).join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A heading and everything under it. `body` holds the lines directly under the heading (before
+ * the first sub-heading), `children` the sub-headings. Line numbers are kept for error messages.
+ */
+interface Node {
+  level: number;        // 1 for '#', 2 for '##', ...; 0 for the invisible root
+  title: string;
+  line: number;         // 1-based line of the heading
+  body: { text: string; line: number }[];
+  children: Node[];
+  rawStart: number;     // index of the heading line in the file, used to copy unknown sections verbatim
+  rawEnd: number;       // index just after the section's last line
+}
+
+/** Reads Markdown text into a design document. Throws GddParseError when the text does not follow the format. */
+export function parseGdd(text: string): DesignDocument {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const root = buildTree(lines);
+
+  // Only blank lines may come before the title.
+  const stray = root.body.find(l => l.text.trim() !== '');
+  if (stray) { throw new GddParseError('Expected the game title ("# Name") before any other text', stray.line); }
+
+  const titles = root.children.filter(n => n.level === 1);
+  if (titles.length === 0) { throw new GddParseError('The document has no title. It must start with "# <game name>".'); }
+  if (titles.length > 1) { throw new GddParseError('The document has more than one "# " title', titles[1].line); }
+  if (root.children.some(n => n.level !== 1)) {
+    const n = root.children.find(c => c.level !== 1)!;
+    throw new GddParseError(`The heading "${n.title}" must come after the "# " title`, n.line);
+  }
+
+  const title = titles[0];
+  const doc = createEmptyDesign();
+  doc.name = title.title === UNTITLED ? '' : title.title;
+  expectNoText(title, 'directly under the title');
+
+  const seen = new Set<string>();
+  const extras: string[] = [];
+  for (const node of title.children) {
+    const section = GDD_SECTIONS.find(s => same(s.heading, node.title));
+    if (!section || node.level !== 2) {
+      if (node.level !== 2) { throw new GddParseError(`The heading "${node.title}" should be a "## " section heading`, node.line); }
+      // Unknown section: keep it exactly as it was written.
+      extras.push(lines.slice(node.rawStart, node.rawEnd).join('\n').trim());
+      continue;
+    }
+    if (seen.has(section.heading)) { throw new GddParseError(`The section "${section.heading}" appears twice`, node.line); }
+    seen.add(section.heading);
+
+    if (section.field) {
+      expectNoChildren(node);
+      setField(doc, section.field.key, readField(node, section.field));
+    } else if (section.subfields) {
+      expectNoText(node, `under "${section.heading}"`);
+      const subSeen = new Set<string>();
+      for (const child of node.children) {
+        const sub = section.subfields.find(f => same(f.label, child.title));
+        if (!sub) { throw new GddParseError(`Unknown heading "${child.title}" under "${section.heading}"`, child.line); }
+        if (subSeen.has(sub.key)) { throw new GddParseError(`The heading "${sub.label}" appears twice`, child.line); }
+        subSeen.add(sub.key);
+        expectNoChildren(child);
+        setField(doc, sub.key, readField(child, sub));
+      }
+    } else if (section.tree === 'levels') {
+      expectNoText(node, 'under "Levels"');
+      doc.levels = node.children.map(readLevel);
+    } else if (section.tree === 'entities') {
+      expectNoText(node, 'under "Entities"');
+      doc.entities = node.children.map(readEntity);
+      checkEntityTree(doc.entities, node.children);
+    }
+  }
+  if (extras.length > 0) { doc.extraSections = extras; }
+  return doc;
+}
+
+/** Splits the lines into a tree of headings. */
+function buildTree(lines: string[]): Node {
+  const root: Node = { level: 0, title: '', line: 0, body: [], children: [], rawStart: 0, rawEnd: lines.length };
+  const stack: Node[] = [root];
+  let inFence = false;
+  lines.forEach((text, index) => {
+    // Lines inside ``` code blocks are never headings.
+    if (/^\s*(```|~~~)/.test(text)) { inFence = !inFence; }
+    const m = inFence ? null : /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(text);
+    if (m) {
+      const node: Node = { level: m[1].length, title: m[2].trim(), line: index + 1, body: [], children: [], rawStart: index, rawEnd: lines.length };
+      // Close every open section at the same or a deeper level; the new heading belongs to the nearest higher one.
+      while (stack[stack.length - 1].level >= node.level) {
+        stack.pop()!.rawEnd = index;
+      }
+      stack[stack.length - 1].children.push(node);
+      stack.push(node);
+    } else {
+      stack[stack.length - 1].body.push({ text, line: index + 1 });
+    }
+  });
+  return root;
+}
+
+/** Reads the body of a simple field as text or as a list. */
+function readField(node: Node, field: SimpleField): string | string[] {
+  return field.kind === 'list' ? readList(node) : readText(node);
+}
+
+/** Free text: the body lines, without the escaping, trimmed. */
+function readText(node: Node): string {
+  return unescapeText(node.body.map(l => l.text).join('\n')).trim();
+}
+
+/**
+ * A bullet list. Lines that are not bullets continue the previous item (this is how Markdown
+ * treats wrapped list items); text before the first bullet is an error, so nothing is lost.
+ */
+function readList(node: Node): string[] {
+  const items: string[] = [];
+  for (const l of node.body) {
+    const m = /^\s*[-*+]\s+(.*)$/.exec(l.text);
+    if (m) {
+      items.push(m[1].trim());
+    } else if (l.text.trim()) {
+      if (items.length === 0) { throw new GddParseError(`Expected a bullet list ("- item") under "${node.title}"`, l.line); }
+      items[items.length - 1] += ' ' + l.text.trim();
+    }
+  }
+  return items;
+}
+
+/** Reads `- **Name:** value` bullets. Any other text is an error. */
+function readProperties(node: Node, allowed: string[]): Map<string, string> {
+  const props = new Map<string, string>();
+  for (const l of node.body) {
+    if (!l.text.trim()) { continue; }
+    const m = /^\s*[-*+]\s+\*\*(.+?):\*\*\s*(.*)$/.exec(l.text);
+    if (!m) { throw new GddParseError(`Expected a property ("- **Name:** value") under "${node.title}"`, l.line); }
+    const name = allowed.find(a => same(a, m[1].trim()));
+    if (!name) { throw new GddParseError(`Unknown property "${m[1]}" under "${node.title}"`, l.line); }
+    props.set(name, m[2].trim());
+  }
+  return props;
+}
+
+/** A level (depth 3) or area (depth 4 and deeper), with its music and children. */
+function readLevel(node: Node): Level {
+  const props = readProperties(node, ['Music']);
+  const level: Level = { name: node.title, areas: node.children.map(readArea) };
+  if (props.get('Music')) { level.music = props.get('Music'); }
+  return level;
+}
+
+function readArea(node: Node): Area {
+  const props = readProperties(node, ['Music']);
+  const area: Area = { name: node.title, subareas: node.children.map(readArea) };
+  if (props.get('Music')) { area.music = props.get('Music'); }
+  return area;
+}
+
+/** One entity: properties under its heading, then its sub-sections. */
+function readEntity(node: Node): Entity {
+  const props = readProperties(node, ['ID', 'Parent', 'Visual type']);
+  const entity: Entity = {
+    id: props.get('ID') || slug(node.title),
+    name: node.title,
+    description: '',
+    visualHints: [],
+    animations: [],
+    soundEffects: [],
+    mechanics: {},
+  };
+  if (props.get('Parent')) { entity.parentId = props.get('Parent'); }
+  const visualType = props.get('Visual type');
+  if (visualType) {
+    const known = VISUAL_TYPES.find(v => same(v, visualType));
+    if (!known) { throw new GddParseError(`Unknown visual type "${visualType}" for "${node.title}". Use one of: ${VISUAL_TYPES.join(', ')}`, node.line); }
+    entity.visualType = known as VisualType;
+  }
+
+  for (const child of node.children) {
+    const key = (Object.keys(ENTITY_HEADINGS) as (keyof typeof ENTITY_HEADINGS)[]).find(k => same(ENTITY_HEADINGS[k], child.title));
+    if (!key) { throw new GddParseError(`Unknown heading "${child.title}" under the entity "${node.title}"`, child.line); }
+    if (key !== 'conceptArt') { expectNoChildren(child); }
+    switch (key) {
+      case 'description': entity.description = readText(child); break;
+      case 'visualHints': entity.visualHints = readList(child); break;
+      case 'animations': entity.animations = readList(child); break;
+      case 'soundEffects': entity.soundEffects = readList(child); break;
+      case 'mechanics': entity.mechanics = readMechanics(child); break;
+      case 'conceptArt': entity.conceptArt = readConceptArt(child); break;
+    }
+  }
+  return entity;
+}
+
+/** Mechanics are `- name: value` bullets. Values that look like numbers become numbers. */
+function readMechanics(node: Node): { [key: string]: string | number } {
+  const result: { [key: string]: string | number } = {};
+  for (const item of readList(node)) {
+    const colon = item.indexOf(':');
+    if (colon <= 0) { throw new GddParseError(`Expected "name: value" in the mechanics of "${node.title}", got "${item}"`, node.line); }
+    const name = item.slice(0, colon).trim();
+    const raw = item.slice(colon + 1).trim();
+    result[name] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+  }
+  return result;
+}
+
+/** The concept art section of an entity. */
+function readConceptArt(node: Node): ConceptArtState {
+  expectNoText(node, 'under "Concept art"');
+  const state: ConceptArtState = { prompts: [], conceptImages: [], tPoses: [] };
+  for (const child of node.children) {
+    expectNoChildren(child);
+    if (same(child.title, CONCEPT_HEADINGS.prompts)) {
+      state.prompts = readChoices(child, false);
+    } else if (same(child.title, CONCEPT_HEADINGS.conceptImages)) {
+      state.conceptImages = readChoices(child, true);
+    } else if (same(child.title, CONCEPT_HEADINGS.tPoses)) {
+      state.tPoses = readChoices(child, true);
+    } else if (same(child.title, CONCEPT_HEADINGS.crop)) {
+      const area = readProperties(child, ['Area']).get('Area');
+      if (area) { state.crop = readCrop(area, child.line); }
+    } else {
+      throw new GddParseError(`Unknown heading "${child.title}" under "Concept art"`, child.line);
+    }
+  }
+  return state;
+}
+
+/** A checklist of options. For images, each item must be a Markdown image and its path is the value. */
+function readChoices(node: Node, images: boolean): Choice[] {
+  const choices: Choice[] = [];
+  for (const l of node.body) {
+    if (!l.text.trim()) { continue; }
+    const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l.text);
+    if (!m) { throw new GddParseError(`Expected a checklist item ("- [ ] ..." or "- [x] ...") under "${node.title}"`, l.line); }
+    let value = m[2].trim();
+    if (images) {
+      const img = /^!\[[^\]]*\]\((?:<(.+)>|(\S+))\)$/.exec(value);
+      if (!img) { throw new GddParseError(`Expected an image ("![label](path)") under "${node.title}"`, l.line); }
+      value = img[1] ?? img[2];
+    }
+    choices.push({ value, chosen: m[1] !== ' ' });
+  }
+  if (choices.filter(c => c.chosen).length > 1) {
+    throw new GddParseError(`Only one item can be ticked ([x]) under "${node.title}"`, node.line);
+  }
+  return choices;
+}
+
+/** "x, y, width, height" in whole pixels. */
+function readCrop(text: string, line: number): CropArea {
+  const parts = text.split(',').map(p => p.trim());
+  if (parts.length !== 4 || parts.some(p => !/^\d+$/.test(p))) {
+    throw new GddParseError(`The crop area must be "x, y, width, height" in whole pixels, got "${text}"`, line);
+  }
+  const [x, y, width, height] = parts.map(Number);
+  return { x, y, width, height };
+}
+
+/** IDs must be unique and every Parent must name an existing entity. */
+function checkEntityTree(entities: Entity[], nodes: Node[]): void {
+  const ids = new Set<string>();
+  entities.forEach((e, i) => {
+    if (ids.has(e.id)) { throw new GddParseError(`Two entities have the ID "${e.id}"`, nodes[i].line); }
+    ids.add(e.id);
+  });
+  entities.forEach((e, i) => {
+    if (e.parentId && !ids.has(e.parentId)) {
+      throw new GddParseError(`The entity "${e.name}" has an unknown Parent "${e.parentId}"`, nodes[i].line);
+    }
+  });
+}
+
+/** Throws when a heading has text directly under it where only sub-headings belong. */
+function expectNoText(node: Node, where: string): void {
+  const l = node.body.find(b => b.text.trim() !== '');
+  if (l) { throw new GddParseError(`Unexpected text ${where}; write it under one of the headings`, l.line); }
+}
+
+/** Throws when a field that holds text or a list has sub-headings. */
+function expectNoChildren(node: Node): void {
+  if (node.children.length > 0) {
+    throw new GddParseError(`Unexpected heading "${node.children[0].title}" under "${node.title}"`, node.children[0].line);
+  }
+}
+
+/** Headings are matched without caring about upper or lower case or extra spaces. */
+function same(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** Makes an ID from a name, for entities written by hand without an ID: "Big Slime" -> "big-slime". */
+export function slug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'entity';
+}

@@ -1,0 +1,132 @@
+/**
+ * The logic of the concept art pipeline (README: "Description-to-concept-art pipeline").
+ *
+ * The pipeline has four steps per entity:
+ *   1. prompts        - a text model turns the entity's description into image prompts,
+ *   2. conceptImages  - FLUX turns the chosen prompt into concept images,
+ *   3. crop           - the user picks a concept image and draws a rectangle around the figure,
+ *   4. tPoses         - Qwen-Image-Edit redraws the cropped figure as a T-pose on a white background.
+ *
+ * Everything is stored on the entity (entity.conceptArt), so it ends up in the design document.
+ * The functions here only change that data; running the models and saving files happens in the
+ * extension (src/workflows/conceptArtPanel.ts). Keeping this file free of VS Code, ComfyUI and the
+ * file system makes it easy to test.
+ */
+
+import { Choice, ConceptArtState, CropArea, DesignDocument, Entity } from '../model/designDocument';
+import { AiError } from '../errors';
+
+/** The steps that produce options. The crop step is done by hand, so it is not in this list. */
+export type GeneratedStep = 'prompts' | 'conceptImages' | 'tPoses';
+
+/** The steps as shown in the UI, in order. */
+export const CONCEPT_STEPS: { id: GeneratedStep | 'crop'; label: string; description: string }[] = [
+  { id: 'prompts', label: '1. Description to prompt', description: 'A text model turns the description into an image prompt.' },
+  { id: 'conceptImages', label: '2. Prompt to concept art', description: 'FLUX generates concept images from the chosen prompt.' },
+  { id: 'crop', label: '3. Concept art selection', description: 'Pick a concept image and crop it to the figure.' },
+  { id: 'tPoses', label: '4. Concept art to T-pose', description: 'Qwen-Image-Edit redraws the figure in a T-pose on a white background.' },
+];
+
+/** Returns the entity's concept art state, creating an empty one the first time. */
+export function ensureState(entity: Entity): ConceptArtState {
+  if (!entity.conceptArt) {
+    entity.conceptArt = { prompts: [], conceptImages: [], tPoses: [] };
+  }
+  return entity.conceptArt;
+}
+
+/**
+ * Adds a generated option. The first option of a list is chosen automatically, so a bulk run can
+ * continue to the next step straight away; the user can choose another option at any time.
+ */
+export function addChoice(list: Choice[], value: string): void {
+  list.push({ value, chosen: !list.some(c => c.chosen) });
+}
+
+/** Marks the option at `index` as the chosen one (and every other option as not chosen). */
+export function choose(list: Choice[], index: number): void {
+  if (index < 0 || index >= list.length) { throw new RangeError(`There is no option ${index + 1}`); }
+  list.forEach((c, i) => { c.chosen = i === index; });
+}
+
+/** The value of the chosen option, or undefined when nothing is chosen. */
+export function chosenValue(list: Choice[] | undefined): string | undefined {
+  return list?.find(c => c.chosen)?.value;
+}
+
+/**
+ * Picking a different concept image invalidates the crop, which was drawn on the old image.
+ * This sets the chosen image and clears the crop when the choice changed.
+ */
+export function chooseConceptImage(state: ConceptArtState, index: number): void {
+  const before = chosenValue(state.conceptImages);
+  choose(state.conceptImages, index);
+  if (chosenValue(state.conceptImages) !== before) { delete state.crop; }
+}
+
+/** Stores the crop rectangle, rounded to whole pixels and checked to be a real rectangle. */
+export function setCrop(state: ConceptArtState, crop: CropArea): void {
+  const rounded = {
+    x: Math.max(0, Math.round(crop.x)),
+    y: Math.max(0, Math.round(crop.y)),
+    width: Math.round(crop.width),
+    height: Math.round(crop.height),
+  };
+  if (rounded.width < 16 || rounded.height < 16) { throw new RangeError('The crop area is too small; drag a larger rectangle around the figure.'); }
+  if (!chosenValue(state.conceptImages)) { throw new RangeError('Choose a concept image before cropping.'); }
+  state.crop = rounded;
+}
+
+/** Explains why an entity cannot run a step yet, or returns undefined when it can. */
+export function notReadyReason(entity: Entity, step: GeneratedStep): string | undefined {
+  const s = entity.conceptArt;
+  switch (step) {
+    case 'prompts':
+      return entity.description.trim() || entity.visualHints.length > 0 ? undefined : 'Needs a description or visual hints';
+    case 'conceptImages':
+      return chosenValue(s?.prompts) ? undefined : 'Needs a chosen prompt';
+    case 'tPoses':
+      if (!chosenValue(s?.conceptImages)) { return 'Needs a chosen concept image'; }
+      return s?.crop ? undefined : 'Needs a crop around the figure';
+  }
+}
+
+/**
+ * The instruction sent to the text model for step 1. It includes the game's genre, tone and
+ * perspective, so the art fits the game, and asks for the prompt only.
+ */
+export function buildPromptRequest(entity: Entity, design: DesignDocument): string {
+  // `when(condition, text)` gives the text only when the field is filled in, so empty fields leave no line.
+  const when = (value: unknown, text: string): string[] => (value ? [text] : []);
+  return [
+    'Write one image-generation prompt for concept art of a single game character or object.',
+    'Show the full body, centred, on a plain light grey background, in a consistent stylized game-art style.',
+    '',
+    `Game: ${design.name || 'untitled'}`,
+    ...when(design.genre, `Genre: ${design.genre}`),
+    ...when(design.tone, `Tone: ${design.tone}`),
+    ...when(design.perspective, `Perspective: ${design.perspective}`),
+    `Entity: ${entity.name}`,
+    ...when(entity.description, `Description: ${entity.description}`),
+    ...when(entity.visualHints.length, `Visual hints: ${entity.visualHints.join(', ')}`),
+    ...when(entity.visualType, `Visual type: ${entity.visualType}`),
+    '',
+    'Reply with the prompt only, as one paragraph of at most 60 words, without quotes or explanation.',
+  ].join('\n');
+}
+
+/**
+ * Cleans up the text model's reply: removes code fences, quotes and a leading "Prompt:".
+ * Throws an AiError when nothing usable is left, so a failed reply is never stored as a prompt.
+ */
+export function cleanPrompt(reply: string): string {
+  let text = reply.trim();
+  text = text.replace(/^```[a-z]*\s*|\s*```$/gi, '').trim();
+  text = text.replace(/^(image[- ]generation )?prompt\s*:\s*/i, '').trim();
+  text = text.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+  text = text.replace(/\s*\n\s*/g, ' ');
+  if (text.length < 10) {
+    throw new AiError('The text model did not return a usable prompt. Try again or choose another model.', `Reply: ${JSON.stringify(reply)}`);
+  }
+  return text;
+}
