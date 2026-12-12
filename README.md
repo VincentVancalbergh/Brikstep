@@ -307,6 +307,7 @@ Brikstep will highly recommend publishing the repository to a remote one (Github
 Ideas that are not planned yet, kept so they are not forgotten.
 
 - **Several models per task:** allow assigning multiple LLMs to one task, so batch processing can distribute the workload over them (for example two Ollama machines, or a local model and a hosted one, each handling part of the selected entities).
+- **Custom ComfyUI workflows:** each image step's workflow is now built into Brikstep for one model family (FLUX schnell for concept art, Qwen-Image-Edit for the T-pose), so a different kind of model cannot be used by picking its file. Instead, the user builds and tests a workflow in ComfyUI, saves it with ComfyUI's Export (API) into the project, and picks it for the step in the AI models section. Brikstep fills in the prompt, seed and input image through markers in the workflow (for example `{{prompt}}` in the prompt text), and collects the saved images as it does now.
 
 ## Status
 
