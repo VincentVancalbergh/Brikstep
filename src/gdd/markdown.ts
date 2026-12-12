@@ -322,9 +322,13 @@ function buildTree(lines: string[]): Node {
   lines.forEach((text, index) => {
     // Lines inside ``` code blocks are never headings.
     if (/^\s*(```|~~~)/.test(text)) { inFence = !inFence; }
-    const m = inFence ? null : /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(text);
+    // A heading is 1 to 6 '#' followed by a space and its text, or by nothing at all: a bare "#" is
+    // a heading without text, as in standard Markdown. "#tag" (no space) is not a heading.
+    const m = inFence ? null : /^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/.exec(text);
     if (m) {
-      const node: Node = { level: m[1].length, title: m[2].trim(), line: index + 1, body: [], children: [], rawStart: index, rawEnd: lines.length };
+      // Closing hashes ("## Title ##") are not part of the title; a '#' inside a word ("C#") is.
+      const title = (m[2] ?? '').replace(/(^|[ \t]+)#+$/, '').trim();
+      const node: Node = { level: m[1].length, title, line: index + 1, body: [], children: [], rawStart: index, rawEnd: lines.length };
       // Close every open section at the same or a deeper level; the new heading belongs to the nearest higher one.
       while (stack[stack.length - 1].level >= node.level) {
         stack.pop()!.rawEnd = index;
@@ -353,14 +357,19 @@ function readText(node: Node): string {
  * treats wrapped list items); text before the first bullet is an error, so nothing is lost.
  */
 function readList(node: Node): string[] {
-  const items: string[] = [];
+  return readListLines(node).map(i => i.text);
+}
+
+/** Like readList, with the line each item starts on. */
+function readListLines(node: Node): { text: string; line: number }[] {
+  const items: { text: string; line: number }[] = [];
   for (const l of node.body) {
     const m = /^\s*[-*+]\s+(.*)$/.exec(l.text);
     if (m) {
-      items.push(m[1].trim());
+      items.push({ text: m[1].trim(), line: l.line });
     } else if (l.text.trim()) {
       if (items.length === 0) { throw new GddParseError(`Expected a bullet list ("- item") under "${node.title}"`, l.line); }
-      items[items.length - 1] += ' ' + l.text.trim();
+      items[items.length - 1].text += ' ' + l.text.trim();
     }
   }
   return items;
@@ -454,12 +463,15 @@ function readEntity(node: Node): Entity {
   return entity;
 }
 
-/** Mechanics are `- name: value` bullets. Values that look like numbers become numbers. */
+/**
+ * Mechanics (and level properties) are `- name: value` bullets. Values that look like numbers become
+ * numbers. An item without "name:" is reported on its own line, so GDD Import can set just that line aside.
+ */
 function readMechanics(node: Node): { [key: string]: string | number } {
   const result: { [key: string]: string | number } = {};
-  for (const item of readList(node)) {
+  for (const { text: item, line } of readListLines(node)) {
     const colon = item.indexOf(':');
-    if (colon <= 0) { throw new GddParseError(`Expected "name: value" under "${node.title}", got "${item}"`, node.line); }
+    if (colon <= 0) { throw new GddParseError(`Expected "name: value" under "${node.title}", got "${item}"`, line); }
     const name = item.slice(0, colon).trim();
     const raw = item.slice(colon + 1).trim();
     result[name] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;

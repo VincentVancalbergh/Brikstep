@@ -166,3 +166,13 @@ describe("older level format", () => {
     assert.throws(() => parseGdd('# G\n\n## Levels\n\n### A\n\n- **ID:** a\n- **Parent:** b\n\n### B\n\n- **ID:** b\n- **Parent:** a\n'), /inside itself/);
   });
 });
+
+describe("headings", () => {
+  it("reads a bare '#' as a title without a name, and keeps a '#' inside a word", () => {
+    assert.equal(parseGdd('#\n\n## Engine\n\nGodot\n').name, '');
+    assert.equal(parseGdd('# Game ##\n').name, 'Game');
+    assert.equal(parseGdd('# C# Quest\n\n## Engine\n\nUnity\n').name, 'C# Quest');
+    const doc = parseGdd('# G\n\n## Engine\n\n#hashtag is text, not a heading\n');
+    assert.equal(doc.engine, '#hashtag is text, not a heading');
+  });
+});

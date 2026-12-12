@@ -72,3 +72,50 @@ describe("buildImportPrompt", () => {
     assert.ok(prompt.endsWith('Lanterns everywhere.'));
   });
 });
+
+describe("readImportAnswer with a real answer from Claude Opus", () => {
+  // Pieces of an answer that once failed on its first line, a bare "#" because the notes named no game.
+  const answer = [
+    '#', '',
+    '## Pitch and core loop', '', '### Pitch', '', '### Core loop', '',
+    '## Engine', '', 'Godot', '',
+    '## Levels', '',
+    '### Paradiso', '', '- **ID:** paradiso', '- **Kind:** Realm', '',
+    '#### Properties', '', '- Reference: https://100daysofdante.com/the-9-levels-of-paradise/', '',
+    '### Ninth Sphere - Primum Mobile - The Angels', '', '- **ID:** primum-mobile', '- **Parent:** paradiso', '- **Kind:** Sphere',
+    '- **Music:** a soft, constant choral drone', '',
+    '#### Description', '', 'A broken golden orrery.', '', '| Canto | What |', '| --- | --- |', '| 28 | The Point |', '',
+    '#### Properties', '', '- Cantos: 28-29', '- Palette: crystal `#B9D3EF`, void `#07060D`', '',
+    '## Entities', '',
+    '### Angel Guard', '', '- **ID:** angel-guard', '',
+    '#### Description', '', 'A melee enemy with a frontal shield.', '',
+    '#### Mechanics', '', '- Comes in packs of two or three', '- HP: 40', '',
+    '### The Warden', '', '- **ID:** warden', '',
+    '#### Mechanics', '', '**Phases:**', '', '| Phase | Ring |', '| --- | --- |', '| 1 | 11 m |', '', '- Exposed for: 6 s', '',
+  ].join('\n');
+
+  it("reads it, keeping every line that does not fit under Import notes", () => {
+    const read = readImportAnswer(answer, 'Levels.md');
+    const design = read.design;
+    assert.equal(design.name, '');
+    assert.equal(design.engine, 'Godot');
+    assert.deepEqual(design.levels.map(l => [l.id, l.parentId]), [['paradiso', undefined], ['primum-mobile', 'paradiso']]);
+    assert.equal(design.levels[0].properties?.Reference, 'https://100daysofdante.com/the-9-levels-of-paradise/');
+    assert.match(design.levels[1].description ?? '', /\| 28 \| The Point \|/, 'a table in a description is kept as text');
+    assert.deepEqual(design.entities.find(e => e.id === 'angel-guard')!.mechanics, { HP: 40 });
+    assert.deepEqual(design.entities.find(e => e.id === 'warden')!.mechanics, { 'Exposed for': '6 s' });
+    const notes = design.extraSections!.find(s => s.includes(IMPORT_NOTES_HEADING))!;
+    for (const kept of ['Comes in packs of two or three', 'Phases:', '| 1 | 11 m |']) {
+      assert.ok(notes.includes(kept), `"${kept}" is kept in the notes`);
+    }
+    assert.equal(read.movedLines, 5);
+    assert.ok(notes.includes('**From Entities / Angel Guard / Mechanics:**'), 'each group says where its lines came from');
+    assert.ok(notes.includes('**From Entities / The Warden / Mechanics:**'));
+  });
+
+  it("adds a title when the answer has none", () => {
+    const read = readImportAnswer('## Engine\n\nGodot\n', 'x.md');
+    assert.equal(read.design.engine, 'Godot');
+    assert.equal(read.design.name, '');
+  });
+});

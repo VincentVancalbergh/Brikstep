@@ -32,7 +32,10 @@ export function readImportAnswer(answer: string, where: string): ImportAnswer {
   // Models often wrap their answer in a ``` code block; take what is inside.
   const fenced = /```(?:markdown|md)?\s*\n([\s\S]*?)\n```/.exec(answer);
   const lines = (fenced ? fenced[1] : answer).trim().split('\n');
-  const moved: string[] = [];
+  // A model that found no game name sometimes leaves the title out; the document needs one. Only
+  // when the answer has sections, though: an answer without any is not a design document at all.
+  if (!/^#(\s|$)/.test(lines[0] ?? '') && lines.some(l => /^## \S/.test(l))) { lines.unshift(`# ${TEMPLATE_NAME}`); }
+  const moved: { text: string; from: string }[] = [];
   // Each round removes one line, so this always ends; the limit only guards against surprises.
   for (let round = 0; round < 500; round++) {
     const text = withImportNotes(lines, moved);
@@ -45,18 +48,45 @@ export function readImportAnswer(answer: string, where: string): ImportAnswer {
         const reason = error instanceof GddParseError ? error.message : String(error);
         throw new AiError(`The model's answer is not a valid design document (${reason}).`, `The model's answer for ${where} was:\n${lines.join('\n')}`);
       }
+      const from = placeOf(lines, line - 1);
       const [removed] = lines.splice(line - 1, 1);
-      if (removed.trim() && !isPlaceholder(removed.replace(/^[\s\-*#]+/, ''))) { moved.push(removed); }
+      if (removed.trim() && !isPlaceholder(removed.replace(/^[\s\-*#]+/, ''))) { moved.push({ text: removed, from }); }
     }
   }
   throw new AiError("The model's answer is not a valid design document.", `The model's answer for ${where} was:\n${lines.join('\n')}`);
 }
 
-/** The answer's lines plus, when needed, a final section holding the lines that were taken out. */
-function withImportNotes(lines: string[], moved: string[]): string {
+/** Where a line of the answer is, from the headings above it: "Entities / The Warden / Mechanics". */
+function placeOf(lines: string[], index: number): string {
+  const path: string[] = [];
+  let level = 7;
+  for (let i = index - 1; i >= 0 && level > 2; i--) {
+    const m = /^(#{2,6})\s+(.*?)\s*$/.exec(lines[i]);
+    if (m && m[1].length < level) {
+      level = m[1].length;
+      path.unshift(m[2]);
+    }
+  }
+  return path.join(' / ');
+}
+
+/**
+ * The answer's lines plus, when needed, a final section holding the lines that were taken out,
+ * grouped under where they came from, so the user can see where each belongs.
+ */
+function withImportNotes(lines: string[], moved: { text: string; from: string }[]): string {
   if (moved.length === 0) { return lines.join('\n'); }
-  // Headings become bold text, so they stay inside this section instead of starting new ones.
-  const kept = moved.map(l => l.replace(/^\s*#+\s*(.*)$/, '**$1**'));
+  const kept: string[] = [];
+  let lastFrom: string | undefined;
+  for (const { text, from } of moved) {
+    if (from !== lastFrom) {
+      if (kept.length > 0) { kept.push(''); }
+      kept.push(`**From ${from || 'the start of the answer'}:**`, '');
+      lastFrom = from;
+    }
+    // Headings become bold text, so they stay inside this section instead of starting new ones.
+    kept.push(text.replace(/^\s*#+\s*(.*)$/, '**$1**'));
+  }
   return [...lines, '', `## ${IMPORT_NOTES_HEADING}`, '', ...kept].join('\n');
 }
 
@@ -109,6 +139,8 @@ export function buildImportPrompt(source: string, file: string, index: number, c
       : `- These notes come from the file "${file}"; other files may be converted separately, so leaving sections empty is normal.`,
     '- Lists are "- item" bullets. Each entity is a "### " heading under "## Entities", followed by "- **ID:** short-id", optionally "- **Parent:** parent-id", and its "#### " sub-headings.',
     '- Levels, and the places inside them (areas, regions, rooms...), are all "### " headings under "## Levels", each with "- **ID:** short-id". A place inside another one gets "- **Parent:** parent-id". Optional properties: "- **Kind:** ..." (such as City or Room) and "- **Music:** ...". Optional sub-headings: "#### Description" and "#### Properties" ("- name: value" bullets). Only add places the notes name.',
+    '- "#### Mechanics" and "#### Properties" hold only "- name: value" bullets. Write everything else about how an entity or place works (rules, phases, tables) in its "#### Description".',
+    '- If the notes do not name the game, keep the title line as "# Game name from the notes".',
     '- Information that fits no heading goes into a final "## Notes" section.',
     '- Reply with the Markdown document only.',
     '',
