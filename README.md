@@ -43,7 +43,7 @@ Hosted models are run by external providers. As with local models, the user choo
 
 Brikstep interacts with hosted AI coding tools and models using their respective CLI:
 
-- **Claude Code** (Anthropic)
+- **Claude Code** (Anthropic): supported. Brikstep runs the `claude` program in print mode with all of its tools turned off, so Claude only writes text and cannot read or change files or run commands. The prompt goes in through standard input, and the answer streams back so progress shows while Claude writes; Cancel stops it. Claude uses the account `claude` is signed in to (run `claude` once in a terminal to sign in). The model field takes Claude Code's names, such as `sonnet`, `opus` or `haiku`. Because Claude reads far more at once than a local model, a long design document is imported in one part instead of several.
 - **Codex** (OpenAI)
 - **Copilot** (Microsoft)
 - **Gemini** (Google)

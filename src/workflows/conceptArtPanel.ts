@@ -25,7 +25,7 @@ import {
   buildPromptRequest, cleanPrompt, CONCEPT_STEPS,
 } from '../pipeline/conceptArt';
 import { runBulk } from '../pipeline/bulk';
-import { createBackend, unloadOllamaModels, checkOllama, Backend } from '../ai/operations';
+import { createBackend, unloadOllamaModels, checkProvider, Backend } from '../ai/operations';
 import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow } from '../ai/comfyui';
 import { ComfyError, errorMessage } from '../errors';
 import { comfyuiHost, ollamaHost, operationSettings, imageOperationSettings } from '../settings';
@@ -250,7 +250,7 @@ export class ConceptArtPanel {
       await comfy.free();
       const setting = operationSettings().describe_entity;
       // Check once, quickly, before the bulk run, instead of failing on every entity.
-      if (setting.provider === 'ollama') { await checkOllama(ollamaHost(), setting.model); }
+      await checkProvider(setting, ollamaHost());
       const backend = createBackend(setting, ollamaHost());
       return id => this.generatePrompt(id, backend);
     }

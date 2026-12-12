@@ -4,9 +4,11 @@
 // Each operation can use a different model and location as specified in the README.
 // A backend is a service that can generate responses based on a given prompt.
 // The OllamaBackend communicates with Ollama's /api/generate endpoint to generate responses.
-// The HostedBackend is a placeholder for other AI services like Claude Code, Codex, Copilot, and Gemini.
+// Claude Code runs through its "claude" command-line tool (see claudeCode.ts).
+// The HostedBackend is a placeholder for the other AI services: Codex, Copilot and Gemini.
 
 import { AiError, CancelledError } from '../errors';
+import { ClaudeCodeBackend, checkClaudeCode } from './claudeCode';
 
 /** How long the quick "is Ollama there?" check may take before Brikstep gives up. */
 export const OLLAMA_CHECK_TIMEOUT_MS = 10000;
@@ -252,9 +254,26 @@ export const DEFAULT_OPERATION_SETTINGS: OperationSettings = {
 export function createBackend(setting: OperationSetting, ollamaHost: string, contextTokens?: number): Backend {
   if (setting.provider === 'ollama') {
     return new OllamaBackend(ollamaHost, setting.model, contextTokens);
+  } else if (setting.provider === 'claude-code') {
+    return new ClaudeCodeBackend(setting.model);
   } else {
     return new HostedBackend(setting.provider);
   }
+}
+
+/**
+ * Checks quickly, before a long run, that the provider of an operation can be used: Ollama runs and
+ * has the model, or the claude program can be started. Other providers are checked when they run.
+ */
+export async function checkProvider(setting: OperationSetting, ollamaHost: string): Promise<void> {
+  if (setting.provider === 'ollama') { await checkOllama(ollamaHost, setting.model); }
+  if (setting.provider === 'claude-code') { await checkClaudeCode(); }
+}
+
+/** How much text a provider can read and write at once, in tokens, for splitting long documents. */
+export function contextTokensFor(provider: ProviderName, localDefault: number): number {
+  // Claude's models read far more than a local model on one graphics card can.
+  return provider === 'claude-code' ? 150000 : localDefault;
 }
 
 // Function to fill missing settings with defaults

@@ -14,6 +14,7 @@ import {
 } from './ai/imageOperations';
 import { ComfyClient } from './ai/comfyui';
 import { isLocalHost } from './ai/comfyStart';
+import { CLAUDE_MODEL_ALIASES } from './ai/claudeCode';
 import type { AiState } from './shared/messages';
 
 /** vscode.workspace.getConfiguration('brikstep') reads every setting whose name starts with "brikstep.". */
@@ -121,6 +122,7 @@ export async function aiState(): Promise<AiState> {
     operationLabels: OPERATION_LABELS,
     providerLabels: PROVIDER_LABELS,
     ollamaModels,
+    claudeModels: CLAUDE_MODEL_ALIASES,
     ollamaHost: ollamaHost(),
     savedIn: settingsLocation(),
   };

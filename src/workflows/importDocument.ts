@@ -23,14 +23,14 @@ import { parseGdd, serializeGdd } from '../gdd/markdown';
 import { mergeDesign, MergeConflict } from '../gdd/merge';
 import { estimateTokens, splitForModel } from '../gdd/split';
 import { buildImportPrompt, readImportAnswer, IMPORT_NOTES_HEADING } from '../gdd/importPrompt';
-import { checkOllama, createBackend } from '../ai/operations';
+import { checkProvider, contextTokensFor, createBackend, PROVIDER_LABELS } from '../ai/operations';
 import { AiError, CancelledError, errorMessage } from '../errors';
 import { readDesign } from '../gddFile';
 import { operationSettings, ollamaHost } from '../settings';
 import { log } from '../report';
 import type { Status } from '../shared/messages';
 
-/** How much text the model may read and write at once (in tokens). Larger needs more graphics memory. */
+/** How much text a local model may read and write at once (in tokens). Larger needs more graphics memory. */
 const IMPORT_CONTEXT_TOKENS = 16384;
 
 /** One piece of work for the model: a file, or one part of a long file. */
@@ -51,14 +51,13 @@ export async function importDesignDocument(target: vscode.TextDocument, showStat
   if (!picked || picked.length === 0) { return; }
 
   const setting = operationSettings().import_design_document;
-  if (setting.provider === 'ollama') {
-    showStatus({ kind: 'busy', message: `Checking that Ollama is running at ${ollamaHost()}…` });
-    await checkOllama(ollamaHost(), setting.model);
-  }
+  showStatus({ kind: 'busy', message: `Checking that ${PROVIDER_LABELS[setting.provider]} can be used…` });
+  await checkProvider(setting, ollamaHost());
+  const contextTokens = contextTokensFor(setting.provider, IMPORT_CONTEXT_TOKENS);
 
   // Split every file into parts that fit, leaving half of the room for the model's answer.
   const overhead = estimateTokens(buildImportPrompt('', 'x', 1, 1));
-  const partBudget = Math.floor((IMPORT_CONTEXT_TOKENS - overhead) / 2);
+  const partBudget = Math.floor((contextTokens - overhead) / 2);
   const parts: ImportPart[] = [];
   for (const uri of picked) {
     const text = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');

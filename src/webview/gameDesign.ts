@@ -360,17 +360,26 @@ function updateEntityEditor(doc: DesignDocument): void {
 // ----- AI models -----
 
 function renderAi(ai: AiState): void {
-  const listId = 'ollama-models';
+  // Each provider has its own list of suggested model names.
+  const listFor = (provider: string) => provider === 'claude-code' ? 'claude-models' : 'ollama-models';
   aiRows.replaceChildren(
-    h('datalist', { attrs: { id: listId } }, ...ai.ollamaModels.map(m => h('option', { attrs: { value: m } }))),
+    h('datalist', { attrs: { id: 'ollama-models' } }, ...ai.ollamaModels.map(m => h('option', { attrs: { value: m } }))),
+    h('datalist', { attrs: { id: 'claude-models' } }, ...ai.claudeModels.map(m => h('option', { attrs: { value: m } }))),
     ...Object.keys(ai.operations).map(operation => {
       const provider = h('select', { attrs: { 'aria-label': 'Provider' } },
         ...Object.entries(ai.providerLabels).map(([value, label]) => h('option', { text: label, attrs: { value } })));
       provider.value = ai.operations[operation].provider;
-      const model = h('input', { attrs: { type: 'text', list: listId, value: ai.operations[operation].model, 'aria-label': 'Model' } });
+      const model = h('input', { attrs: { type: 'text', list: listFor(provider.value), value: ai.operations[operation].model, 'aria-label': 'Model' } });
       // Both controls send the current values of both, so the setting always matches what is on screen.
       const save = () => send({ type: 'setOperation', operation, provider: provider.value, model: model.value });
-      provider.addEventListener('change', save);
+      provider.addEventListener('change', () => {
+        // A model name of one provider means nothing to another, so switch to a sensible one.
+        const isClaudeName = ai.claudeModels.includes(model.value) || model.value.startsWith('claude');
+        if (provider.value === 'claude-code' && !isClaudeName) { model.value = ai.claudeModels[0] ?? 'sonnet'; }
+        if (provider.value === 'ollama' && isClaudeName) { model.value = ai.ollamaModels[0] ?? 'qwen2.5-coder:14b'; }
+        model.setAttribute('list', listFor(provider.value));
+        save();
+      });
       model.addEventListener('change', save);
       return h('div', { class: 'ai-row' }, h('span', { text: ai.operationLabels[operation] ?? operation }), provider, model);
     }),
