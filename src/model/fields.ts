@@ -2,7 +2,7 @@
  * The simple fields of the game design document and the Markdown sections they live in.
  *
  * "Simple" fields are plain text or plain lists (the pitch, the design pillars, ...).
- * Levels and entities are trees and are handled separately.
+ * The UI, levels and entities are trees and are handled separately.
  *
  * This list is the single description of the document's layout. Three places use it:
  *   - src/gdd/markdown.ts, to write and read the headings in the right order,
@@ -15,10 +15,10 @@
 
 import type { DesignDocument } from './designDocument';
 
-/** The keys of the simple fields. 'ui.menus' means "the menus list inside the ui object". */
+/** The keys of the simple fields. */
 export type SimpleFieldKey =
   | 'pitch' | 'coreLoop' | 'designPillars' | 'genre' | 'audience' | 'tone'
-  | 'perspective' | 'controls' | 'engine' | 'multiplayerModel' | 'ui.menus' | 'ui.hud'
+  | 'perspective' | 'controls' | 'engine' | 'multiplayerModel'
   | 'globalSystems' | 'progressionAndEconomy' | 'winLoseAndSaveRules'
   | 'storyAndWorldSetting' | 'scopeAndMilestones';
 
@@ -41,7 +41,7 @@ export interface SectionDef {
   heading: string;
   field?: SimpleField;
   subfields?: SimpleField[];
-  tree?: 'levels' | 'entities';
+  tree?: 'ui' | 'levels' | 'entities';
 }
 
 /** The multiplayer models listed in the README. */
@@ -90,13 +90,7 @@ export const GDD_SECTIONS: SectionDef[] = [
     heading: 'Multiplayer model',
     field: { key: 'multiplayerModel', label: 'Multiplayer model', kind: 'text', hint: 'How players share the game.', suggestions: MULTIPLAYER_MODELS },
   },
-  {
-    heading: 'UI',
-    subfields: [
-      { key: 'ui.menus', label: 'Menus', kind: 'list', hint: 'The menus of the game, one per line.' },
-      { key: 'ui.hud', label: 'HUD', kind: 'list', hint: 'What the in-game HUD shows, one per line.' },
-    ],
-  },
+  { heading: 'UI', tree: 'ui' },
   { heading: 'Levels', tree: 'levels' },
   { heading: 'Entities', tree: 'entities' },
   {
@@ -131,15 +125,11 @@ export function isSimpleFieldKey(key: string): key is SimpleFieldKey {
 
 /** Reads a simple field. Text fields return a string, list fields an array of strings. */
 export function getField(doc: DesignDocument, key: SimpleFieldKey): string | string[] {
-  if (key === 'ui.menus') { return doc.ui.menus; }
-  if (key === 'ui.hud') { return doc.ui.hud; }
   // The cast tells TypeScript "trust me, this key exists on the document"; the union type above guarantees it.
   return (doc as unknown as Record<string, string | string[]>)[key];
 }
 
 /** Writes a simple field. The value must match the field's kind (text or list). */
 export function setField(doc: DesignDocument, key: SimpleFieldKey, value: string | string[]): void {
-  if (key === 'ui.menus') { doc.ui.menus = value as string[]; return; }
-  if (key === 'ui.hud') { doc.ui.hud = value as string[]; return; }
   (doc as unknown as Record<string, string | string[]>)[key] = value;
 }

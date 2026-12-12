@@ -61,7 +61,12 @@ function exampleDocument(): string {
   doc.pitch = 'A slime absorbs what it touches and builds a kingdom from it.';
   doc.designPillars = ['Readable difficulty', 'Exploration over combat'];
   doc.genre = '2D platformer';
-  doc.ui = { menus: ['Main menu', 'Pause menu'], hud: ['Health bar'] };
+  doc.ui = [
+    { id: 'main-menu', name: 'Main menu', kind: 'Menu', description: 'The first screen: start, continue, options, quit.' },
+    { id: 'start-button', name: 'Start button', parentId: 'main-menu', kind: 'Button', visualHints: ['Green, slime-shaped'] },
+    { id: 'hud', name: 'HUD', kind: 'HUD' },
+    { id: 'health-bar', name: 'Health bar', parentId: 'hud', kind: 'HUD element', properties: { Position: 'top left' } },
+  ];
   doc.levels = [
     { id: 'forest', name: 'Forest', kind: 'Region', music: 'Calm woodwinds', properties: { Climate: 'damp' } },
     { id: 'clearing', name: 'Clearing', parentId: 'forest', kind: 'Area', description: 'A sunny glade with the first save point.' },
@@ -87,11 +92,11 @@ function designDocumentSkill(): string {
     if (s.subfields) {
       return `- \`## ${s.heading}\`: no text of its own, only these sub-headings:\n${s.subfields.map(f => `  - \`### ${f.label}\`: ${f.kind === 'list' ? 'a list' : 'free text'}. ${f.hint}`).join('\n')}`;
     }
-    return `- \`## ${s.heading}\`: the ${s.tree} tree (see below).`;
+    return `- \`## ${s.heading}\`: the ${s.tree === 'ui' ? 'UI' : s.tree} tree (see below).`;
   }).join('\n');
 
   return header('brikstep-design-document',
-    'Read and edit a Brikstep game design document (a *.gdd.md file) without breaking its format. Use whenever you create, change, restructure or review a .gdd.md file, or add levels, entities, mechanics or other design content to it.') + `
+    'Read and edit a Brikstep game design document (a *.gdd.md file) without breaking its format. Use whenever you create, change, restructure or review a .gdd.md file, or add UI elements, levels, entities, mechanics or other design content to it.') + `
 # Editing a Brikstep game design document
 
 A Brikstep game design document (GDD) is a Markdown file whose name ends in \`.gdd.md\`. The Brikstep VS Code extension shows it as a form (the Game Design tab) and reads it with a strict parser. When the parser cannot read the file, the form shows nothing but the error, so **every edit must keep the format below exactly**. The parser never drops anything silently: what it does not understand is an error, with a line number.
@@ -124,15 +129,22 @@ Any other \`## \` section (for example \`## Notes\`) is allowed: Brikstep keeps 
 - **Lists:** only \`- item\` bullets, one item per bullet. A line that is not a bullet continues the bullet above it. Text before the first bullet is an error.
 - No text directly under a section that only has sub-headings (such as \`## Genre, audience and tone\`).
 
-## Levels and entities: two trees
+## UI, levels and entities: three trees
 
-Levels and entities are trees stored the same way: one \`### <name>\` heading per item, listed one after another under \`## Levels\` or \`## Entities\`, never nested deeper. The tree is made with properties right under the heading:
+The UI, the levels and the entities are trees stored the same way: one \`### <name>\` heading per item, listed one after another under \`## UI\`, \`## Levels\` or \`## Entities\`, never nested deeper. The tree is made with properties right under the heading:
 
 - \`- **ID:** <id>\`: required and unique within its tree. Use lowercase words joined by hyphens (\`cave-bat\`).
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
 **Never change the ID of an existing item**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead.
+
+### A UI element
+
+Every menu, screen, HUD part, button, panel or icon of the game is its own UI element, so each can be designed and generated separately. Parts go inside what holds them: buttons inside their menu, the health bar inside the HUD.
+
+- Properties (only these): \`ID\`, \`Parent\`, \`Kind\` (free words, such as Menu, HUD element or Button).
+- Optional sub-headings (only these, in this order, each at most once): \`#### Description\` (free text), \`#### Visual hints\` (a list) and \`#### Properties\` (\`- name: value\` bullets, such as \`- Position: top left\`). Properties are inherited from the elements around it.
 
 ### A level
 
@@ -161,11 +173,11 @@ ${exampleDocument().trim()}
 ## Things that break the parser
 
 - A \`## \` heading misspelled or in the wrong order, a section twice, or a \`### \` heading under a section that does not have it.
-- Nesting levels or entities as \`#### \` headings instead of using Parent.
+- Nesting UI elements, levels or entities as \`#### \` headings instead of using Parent.
 - Two items with the same ID, a Parent that does not exist, or a loop of parents.
 - Any property other than the ones listed (put extra information in the description instead).
-- A mechanic or level property without \`name: value\`.
-- Text directly under \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
+- A mechanic or a level or UI property without \`name: value\`.
+- Text directly under \`## UI\`, \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
 - More than one ticked \`[x]\` in one concept art list.
 `;
 }

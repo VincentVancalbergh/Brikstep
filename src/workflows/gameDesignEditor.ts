@@ -10,7 +10,7 @@
  */
 
 import * as vscode from 'vscode';
-import { addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
 import { moveItem, uniqueId } from '../model/tree';
 import { createPreset, presetNames } from '../model/presets';
 import { isSimpleFieldKey, setField, SIMPLE_FIELDS } from '../model/fields';
@@ -108,6 +108,17 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
       case 'openWorkflow':
         await vscode.commands.executeCommand('brikstep.openWorkflow', message.id);
         break;
+      case 'addUiElement':
+        await change(d => { addUiElement(d, message.name.trim() || (message.parentId ? 'New part' : `UI element ${d.ui.length + 1}`), message.parentId); });
+        break;
+      case 'updateUiElement':
+        await change(d => updateUiElement(d, message.id, message.changes));
+        break;
+      case 'removeUiElement': {
+        const answer = await vscode.window.showWarningMessage('Remove this UI element? The elements inside it move up one step. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
+        if (answer === 'Remove') { await change(d => removeUiElement(d, message.id)); }
+        break;
+      }
       case 'addLevel':
         await change(d => { addLevel(d, message.name.trim() || (message.parentId ? 'New area' : `Level ${d.levels.length + 1}`), message.parentId); });
         break;
@@ -120,7 +131,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
       }
       case 'moveTreeItem':
-        await change(d => moveItem(message.tree === 'levels' ? d.levels : d.entities, message.id, message.targetId, message.position));
+        await change(d => moveItem(message.tree === 'ui' ? d.ui : message.tree === 'levels' ? d.levels : d.entities, message.id, message.targetId, message.position));
         break;
       case 'addEntity':
         await change(d => {

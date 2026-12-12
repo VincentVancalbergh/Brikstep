@@ -18,21 +18,21 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { DesignDocument, Entity, Level, createEmptyDesign } from '../model/designDocument';
+import { DesignDocument, Entity, Level, UiElement, createEmptyDesign } from '../model/designDocument';
 import { SIMPLE_FIELDS, getField, setField, GDD_SECTIONS } from '../model/fields';
 import { depthFirst } from '../model/tree';
 import { alignIds, mergeDesign, normalize, same } from './merge';
-import { UNTITLED, parseEntityBlock, parseGdd, parseLevelBlock, serializeEntity, serializeGdd, serializeLevel } from './markdown';
+import { UNTITLED, parseEntityBlock, parseGdd, parseLevelBlock, parseUiBlock, serializeEntity, serializeGdd, serializeLevel, serializeUiElement } from './markdown';
 import { GddParseError } from '../errors';
 
 /** The file name ending that makes VS Code open a proposal in the merge proposal editor. */
 export const PROPOSAL_SUFFIX = '.merge.json';
 
-export type SectionKind = 'name' | 'text' | 'list' | 'level' | 'entity' | 'extra';
+export type SectionKind = 'name' | 'text' | 'list' | 'ui' | 'level' | 'entity' | 'extra';
 
 /** One part of the design, as current, imported and proposed text. */
 export interface ProposalSection {
-  /** Unique within the proposal: 'name', a field key such as 'pitch', 'level:<id>', 'entity:<id>' or 'extra:<heading>'. */
+  /** Unique within the proposal: 'name', a field key such as 'pitch', 'ui:<id>', 'level:<id>', 'entity:<id>' or 'extra:<heading>'. */
   key: string;
   kind: SectionKind;
   /** The heading of the design document it belongs to, such as "Pitch" or "Entities", to group the editor. */
@@ -80,6 +80,10 @@ function sectionValue(doc: DesignDocument, kind: SectionKind, key: string): stri
       const level = doc.levels.find(l => `level:${l.id}` === key);
       return level ? serializeLevel(level) : '';
     }
+    case 'ui': {
+      const element = doc.ui.find(u => `ui:${u.id}` === key);
+      return element ? serializeUiElement(element) : '';
+    }
     case 'entity': {
       const entity = doc.entities.find(e => `entity:${e.id}` === key);
       return entity ? serializeEntity(withoutArt(entity)) : '';
@@ -119,6 +123,9 @@ export function createProposal(current: DesignDocument, imports: { source: strin
   for (const field of SIMPLE_FIELDS) {
     parts.push({ key: field.key, kind: field.kind === 'list' ? 'list' : 'text', group: fieldGroup(field.key), label: field.label });
   }
+  for (const element of merged.ui) {
+    parts.push({ key: `ui:${element.id}`, kind: 'ui', group: 'UI', label: `UI: ${levelPath(merged.ui, element)}` });
+  }
   for (const level of merged.levels) {
     parts.push({ key: `level:${level.id}`, kind: 'level', group: 'Levels', label: `Level: ${levelPath(merged.levels, level)}` });
   }
@@ -157,12 +164,16 @@ function sameValue(kind: SectionKind, imported: string, current: string): boolea
     return imported.split('\n').every(item => !item.trim() || items.some(c => same(c, item)));
   }
   if (same(imported, current)) { return true; }
-  if ((kind === 'level' || kind === 'entity') && current) {
+  if ((kind === 'level' || kind === 'ui' || kind === 'entity') && current) {
     // A level or entity adds nothing when merging it in changes nothing and differs nowhere.
     try {
       const target = createEmptyDesign();
       const incoming = createEmptyDesign();
-      if (kind === 'level') {
+      if (kind === 'ui') {
+        target.ui = [parseUiBlock(current)];
+        incoming.ui = [{ ...parseUiBlock(imported), id: target.ui[0].id, name: target.ui[0].name }];
+        if (target.ui[0].parentId) { incoming.ui[0].parentId = target.ui[0].parentId; } else { delete incoming.ui[0].parentId; }
+      } else if (kind === 'level') {
         target.levels = [parseLevelBlock(current)];
         incoming.levels = [{ ...parseLevelBlock(imported), id: target.levels[0].id, name: target.levels[0].name }];
         if (target.levels[0].parentId) { incoming.levels[0].parentId = target.levels[0].parentId; } else { delete incoming.levels[0].parentId; }
@@ -178,11 +189,11 @@ function sameValue(kind: SectionKind, imported: string, current: string): boolea
       return false;
     }
   }
-  return kind !== 'level' && kind !== 'entity' && normalize(current).includes(normalize(imported));
+  return kind !== 'level' && kind !== 'ui' && kind !== 'entity' && normalize(current).includes(normalize(imported));
 }
 
-/** "Europe / France / Paris": a level with the names of the levels it is inside. */
-function levelPath(levels: Level[], level: Level): string {
+/** "Europe / France / Paris": a level (or UI element) with the names of the ones it is inside. */
+function levelPath(levels: { id: string; name: string; parentId?: string }[], level: { id: string; name: string; parentId?: string }): string {
   const names = [level.name];
   const seen = new Set([level.id]);
   for (let p = levels.find(l => l.id === level.parentId); p && !seen.has(p.id); p = levels.find(l => l.id === p!.parentId)) {
@@ -261,6 +272,16 @@ export function addImported(section: ProposalSection, index: number): void {
       section.proposed = serializeLevel(target.levels[0]);
       break;
     }
+    case 'ui': {
+      const target = blankDesign();
+      target.ui = [parseUiBlock(proposed)];
+      const incoming = blankDesign();
+      incoming.ui = [{ ...parseUiBlock(value), id: target.ui[0].id, name: target.ui[0].name }];
+      if (target.ui[0].parentId) { incoming.ui[0].parentId = target.ui[0].parentId; } else { delete incoming.ui[0].parentId; }
+      mergeDesign(target, incoming);
+      section.proposed = serializeUiElement(target.ui[0]);
+      break;
+    }
     case 'entity': {
       const target = blankDesign();
       target.entities = [parseEntityBlock(proposed)];
@@ -293,7 +314,7 @@ function blankDesign(): DesignDocument {
  *
  * Only sections whose proposed value differs from the recorded current value are written, so
  * changes made to the design document after the import are kept everywhere else. An empty
- * proposed level or entity removes it (its children move up).
+ * proposed UI element, level or entity removes it (its children move up).
  * @throws GddParseError naming the section when a proposed value cannot be read.
  */
 export function applyProposal(doc: DesignDocument, proposal: MergeProposal): string[] {
@@ -307,6 +328,7 @@ export function applyProposal(doc: DesignDocument, proposal: MergeProposal): str
     }
     changes.push(section.label);
   }
+  doc.ui = depthFirst(doc.ui) as UiElement[];
   doc.levels = depthFirst(doc.levels) as Level[];
   doc.entities = depthFirst(doc.entities) as Entity[];
   // The result must be a valid design document (for example, every Parent must exist).
@@ -329,6 +351,9 @@ function applySection(doc: DesignDocument, section: ProposalSection): void {
       break;
     case 'list':
       setField(doc, section.key as any, proposed.split('\n').map(i => i.replace(/^\s*[-*+]\s+/, '').trim()).filter(Boolean));
+      break;
+    case 'ui':
+      replaceItem(doc.ui, section.key.slice('ui:'.length), proposed ? parseUiBlock(proposed) : undefined);
       break;
     case 'level':
       replaceItem(doc.levels, section.key.slice('level:'.length), proposed ? parseLevelBlock(proposed) : undefined);

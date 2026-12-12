@@ -28,8 +28,8 @@ export interface DesignDocument {
   controls: string;
   engine: string;
   multiplayerModel: string;
-  /** The game's user interface: the menus and the parts of the in-game HUD. */
-  ui: { menus: string[]; hud: string[] };
+  /** The game's user interface, as a tree: menus, screens, HUD parts and what is inside them. */
+  ui: UiElement[];
   levels: Level[];
   entities: Entity[];
   globalSystems: string[];
@@ -60,6 +60,66 @@ export interface Level {
   description?: string;
   /** Facts about this place, such as "Climate: cold". Children inherit them, like entity mechanics. */
   properties?: { [key: string]: string | number };
+}
+
+/**
+ * One part of the game's user interface: a menu, a screen, a HUD element, a button, a panel...
+ * Like levels, UI elements form a tree (parentId): a menu holds its buttons, the HUD its widgets.
+ * Each one is a thing that can be designed and generated on its own.
+ */
+export interface UiElement {
+  id: string;
+  name: string;
+  parentId?: string;
+  /** What it is, in the maker's own words, for example "Menu", "HUD element" or "Button". */
+  kind?: string;
+  description?: string;
+  /** How it looks, for generating its art. */
+  visualHints?: string[];
+  /** Facts about it, such as "Position: top left". Children inherit them. */
+  properties?: { [key: string]: string | number };
+}
+
+/**
+ * Builds a UI tree from two plain lists, as older documents and the presets have them: a "Menus"
+ * element holding one element per menu, and a "HUD" element holding one per HUD part.
+ */
+export function uiFromLists(menus: string[], hud: string[]): UiElement[] {
+  const elements: UiElement[] = [];
+  const group = (name: 'Menus' | 'HUD', items: string[], kind: string) => {
+    if (items.length === 0) { return; }
+    const parent: UiElement = { id: uniqueId(elements, slug(name)), name, kind: name };
+    elements.push(parent);
+    for (const item of items) { elements.push({ id: uniqueId(elements, slug(item)), name: item, parentId: parent.id, kind }); }
+  };
+  group('Menus', menus, 'Menu');
+  group('HUD', hud, 'HUD element');
+  return elements;
+}
+
+/** The UI element fields the Game Design tab can change. */
+export type UiChanges = Partial<Omit<UiElement, 'id' | 'parentId'>>;
+
+/** Adds a UI element (at the top, or inside `parentId`) with an ID made from its name. */
+export function addUiElement(doc: DesignDocument, name: string, parentId?: string): UiElement {
+  if (parentId && !doc.ui.some(u => u.id === parentId)) { throw new Error(`UI element with id ${parentId} not found`); }
+  const element: UiElement = { id: uniqueId(doc.ui, slug(name)), name };
+  if (parentId) { element.parentId = parentId; }
+  doc.ui.push(element);
+  reorder(doc.ui);
+  return element;
+}
+
+/** Changes the fields of a UI element. An empty text, list or properties list removes the field. */
+export function updateUiElement(doc: DesignDocument, id: string, changes: UiChanges): void {
+  const element = doc.ui.find(u => u.id === id);
+  if (!element) { throw new Error(`UI element with id ${id} not found`); }
+  applyChanges(element, changes);
+}
+
+/** Removes a UI element; the elements inside it move up to its parent. */
+export function removeUiElement(doc: DesignDocument, id: string): void {
+  removeItem(doc.ui, id);
 }
 
 export interface Entity {
@@ -132,7 +192,7 @@ export function createEmptyDesign(): DesignDocument {
     controls: "",
     engine: "",
     multiplayerModel: "",
-    ui: { menus: [], hud: [] },
+    ui: [],
     levels: [],
     entities: [],
     globalSystems: [],
@@ -171,14 +231,21 @@ export type LevelChanges = Partial<Omit<Level, 'id' | 'parentId'>>;
 export function updateLevel(doc: DesignDocument, id: string, changes: LevelChanges): void {
   const level = doc.levels.find(l => l.id === id);
   if (!level) { throw new Error(`Level with id ${id} not found`); }
-  for (const [key, value] of Object.entries(changes) as [keyof LevelChanges, unknown][]) {
-    const empty = value === undefined || (typeof value === 'string' && !value.trim()) || (typeof value === 'object' && value !== null && Object.keys(value).length === 0);
+  applyChanges(level, changes);
+}
+
+/** Writes changes into a level or UI element; empty values remove the field, an empty name becomes "Unnamed". */
+function applyChanges(item: { name: string }, changes: object): void {
+  for (const [key, value] of Object.entries(changes)) {
+    const empty = value === undefined || (typeof value === 'string' && !value.trim())
+      || (Array.isArray(value) && value.length === 0)
+      || (typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0);
     if (key === 'name') {
-      level.name = String(value ?? '').trim() || 'Unnamed';
+      item.name = String(value ?? '').trim() || 'Unnamed';
     } else if (empty) {
-      delete level[key];
+      delete (item as any)[key];
     } else {
-      (level as any)[key] = typeof value === 'string' ? value.trim() : value;
+      (item as any)[key] = typeof value === 'string' ? value.trim() : value;
     }
   }
 }

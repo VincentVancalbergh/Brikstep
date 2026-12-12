@@ -7,7 +7,7 @@
  *     The form then only updates values; a field the user is typing in is left alone.
  *   - When the user edits a field, the change is sent to the extension, which writes it into the
  *     Markdown file. The file stays the single source of truth.
- *   - The level and entity trees work the same way (src/webview/treeView.ts); each has a detail card
+ *   - The UI, level and entity trees work the same way (src/webview/treeView.ts); each has a detail card
  *     on its right for the selected item, redrawn on each state except while the user types in it.
  */
 
@@ -15,7 +15,7 @@ import { connect, h, setValue, debounce, linesToList, statusLine } from './commo
 import { GDD_SECTIONS, SimpleField, getField } from '../model/fields';
 import { VISUAL_TYPES } from '../model/designDocument';
 import type { DesignDocument } from '../model/designDocument';
-import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges } from '../shared/messages';
+import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges } from '../shared/messages';
 import { TreeView } from './treeView';
 
 const send = connect<GameDesignToWebview, GameDesignFromWebview>(onMessage);
@@ -92,6 +92,8 @@ function fieldBlock(field: SimpleField, showLabel: boolean): HTMLElement {
 }
 
 // Containers for the parts that are redrawn on every state.
+const uiTree = new TreeView('ui', 'No UI elements yet.', message => send(message), () => { if (design) { updateUiEditor(design); } });
+const uiEditor = h('div', { class: 'editor-box' });
 const levelTree = new TreeView('levels', 'No levels yet.', message => send(message), () => { if (design) { updateLevelEditor(design); } });
 const entityTree = new TreeView('entities', 'No entities yet.', message => send(message), () => { if (design) { updateEntityEditor(design); } });
 const levelEditor = h('div', { class: 'editor-box' });
@@ -130,6 +132,12 @@ for (const section of GDD_SECTIONS) {
   }
   if (section.subfields) {
     add(h('div', { class: 'columns' }, ...section.subfields.map(f => fieldBlock(f, true))));
+  }
+  if (section.tree === 'ui') {
+    add(h('div', { class: 'hint', text: 'Every menu, screen, HUD part, button and panel of the game, each a separate thing to design and generate. Put the parts of a menu or of the HUD inside it. A part inherits the properties of what it is in. Drag to reorder, as in the other trees.' }));
+    add(h('div', { class: 'split' },
+      h('div', {}, uiTree.el, addRow('New UI element name', name => { uiTree.expectNewItem(); send({ type: 'addUiElement', name }); })),
+      uiEditor));
   }
   if (section.tree === 'levels') {
     add(h('div', { class: 'hint', text: 'Levels, and the places inside them, as deep as the game needs: for example world, continent, country, city, street, house, floor, room. A place inherits the music and properties of the places it is in. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
@@ -201,6 +209,8 @@ function applyState(doc: DesignDocument, presets: string[]): void {
     setValue(input, Array.isArray(value) ? value.join('\n') : value);
   }
   updatePreviews(doc);
+  uiTree.render(doc.ui.map(u => ({ id: u.id, name: u.name, parentId: u.parentId, note: u.kind })));
+  updateUiEditor(doc);
   levelTree.render(doc.levels.map(l => ({ id: l.id, name: l.name, parentId: l.parentId, note: l.kind })));
   entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
   updateLevelEditor(doc);
@@ -211,7 +221,9 @@ function applyState(doc: DesignDocument, presets: string[]): void {
 function updatePreviews(doc: DesignDocument): void {
   for (const section of GDD_SECTIONS) {
     let text = '';
-    if (section.tree === 'levels') {
+    if (section.tree === 'ui') {
+      text = doc.ui.length === 0 ? 'empty' : `${doc.ui.length} element${doc.ui.length === 1 ? '' : 's'}: ${doc.ui.filter(u => !u.parentId).map(u => u.name).join(', ')}`;
+    } else if (section.tree === 'levels') {
       text = doc.levels.length === 0 ? 'empty' : `${doc.levels.length} level${doc.levels.length === 1 ? '' : 's'}: ${doc.levels.filter(l => !l.parentId).map(l => l.name).join(', ')}`;
     } else if (section.tree === 'entities') {
       text = doc.entities.length === 0 ? 'empty' : `${doc.entities.length} entit${doc.entities.length === 1 ? 'y' : 'ies'}: ${doc.entities.map(e => e.name).join(', ')}`;
@@ -270,6 +282,62 @@ function inheritedText<T extends { id: string; name: string; parentId?: string }
 /** Sends a change after the user stops typing (or at once, for a dropdown). */
 function onEdit(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, sendChange: () => void): void {
   input.addEventListener(input instanceof HTMLSelectElement ? 'change' : 'input', input instanceof HTMLSelectElement ? sendChange : debounce(sendChange, 500));
+}
+
+// ----- UI element card -----
+
+/** Suggestions for the kind of a UI element; any other word works too. */
+const UI_KINDS = ['Menu', 'Screen', 'HUD', 'HUD element', 'Button', 'Panel', 'Dialog', 'Icon', 'Bar', 'Counter', 'Text', 'Cursor', 'Font'];
+
+const uiName = h('input', { attrs: { type: 'text', 'aria-label': 'UI element name' } });
+const uiKind = h('input', { attrs: { type: 'text', list: 'ui-kinds', placeholder: 'For example Menu, HUD element or Button', 'aria-label': 'Kind' } });
+const uiDescription = h('textarea', { attrs: { rows: '3', placeholder: 'What it is for and what it shows', 'aria-label': 'Description' } });
+const uiVisualHints = h('textarea', { attrs: { rows: '2', placeholder: 'One per line: how it looks', 'aria-label': 'Visual hints' } });
+const uiProperties = h('textarea', { attrs: { rows: '3', placeholder: 'One per line, as name: value (for example Position: top left)', 'aria-label': 'Properties' } });
+const uiInheritedProperties = h('div', { class: 'hint' });
+const uiInfo = h('div', { class: 'hint' });
+const uiMoves = h('div');
+const uiFields = h('div', {},
+  h('label', { class: 'field', text: 'Name' }), uiName,
+  h('label', { class: 'field', text: 'Kind' }), uiKind,
+  h('datalist', { attrs: { id: 'ui-kinds' } }, ...UI_KINDS.map(k => h('option', { attrs: { value: k } }))),
+  h('label', { class: 'field', text: 'Description' }), uiDescription,
+  h('label', { class: 'field', text: 'Visual hints' }), uiVisualHints,
+  h('label', { class: 'field', text: 'Properties' }), uiProperties, uiInheritedProperties,
+  uiInfo,
+  uiMoves,
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: '+ Add inside', title: 'Add a UI element inside this one',
+      on: { click: () => { if (uiTree.selectedId) { uiTree.expectNewItem(); send({ type: 'addUiElement', name: '', parentId: uiTree.selectedId }); } } } }),
+    h('button', { class: 'secondary', text: 'Remove UI element', on: { click: () => { if (uiTree.selectedId) { send({ type: 'removeUiElement', id: uiTree.selectedId }); } } } })),
+);
+const noUi = h('div', { class: 'hint', text: 'Select a UI element in the tree to edit it.' });
+uiEditor.append(noUi, uiFields);
+
+function uiChange(input: HTMLInputElement | HTMLTextAreaElement, changes: () => UiChanges): void {
+  onEdit(input, () => { if (uiTree.selectedId) { send({ type: 'updateUiElement', id: uiTree.selectedId, changes: changes() }); } });
+}
+uiChange(uiName, () => ({ name: uiName.value }));
+uiChange(uiKind, () => ({ kind: uiKind.value }));
+uiChange(uiDescription, () => ({ description: uiDescription.value }));
+uiChange(uiVisualHints, () => ({ visualHints: linesToList(uiVisualHints.value) }));
+uiChange(uiProperties, () => ({ properties: parsePairs(uiProperties.value) }));
+
+function updateUiEditor(doc: DesignDocument): void {
+  const element = doc.ui.find(u => u.id === uiTree.selectedId);
+  noUi.hidden = !!element;
+  uiFields.hidden = !element;
+  if (!element) { return; }
+  setValue(uiName, element.name);
+  setValue(uiKind, element.kind ?? '');
+  setValue(uiDescription, element.description ?? '');
+  setValue(uiVisualHints, (element.visualHints ?? []).join('\n'));
+  setValue(uiProperties, pairsToText(element.properties));
+  const parents = ancestors(doc.ui, element.id);
+  const inherited = inheritedText(doc.ui, element.id, element.properties ?? {}, u => u.properties);
+  uiInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
+  uiInfo.textContent = [`ID: ${element.id}`, parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level'].join(' · ');
+  uiMoves.replaceChildren(uiTree.moveButtons());
 }
 
 // ----- Level card -----

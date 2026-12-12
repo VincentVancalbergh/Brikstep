@@ -90,14 +90,23 @@ function withImportNotes(lines: string[], moved: { text: string; from: string }[
   return [...lines, '', `## ${IMPORT_NOTES_HEADING}`, '', ...kept].join('\n');
 }
 
-/** Removes what the model copied from the template: placeholders and the example level, area and entity. */
+/** Removes what the model copied from the template: placeholders and the example UI elements, level, area and entity. */
 function clean(design: DesignDocument): DesignDocument {
   if (design.name === TEMPLATE_NAME || isPlaceholder(design.name)) { design.name = ''; }
   for (const field of SIMPLE_FIELDS) {
     const value = getField(design, field.key);
     setField(design, field.key, Array.isArray(value) ? value.filter(v => !isPlaceholder(v)) : isPlaceholder(value) ? '' : value);
   }
-  const real = (name: string) => !/^example (level|area|entity)$/i.test(name.trim()) && !isPlaceholder(name);
+  const real = (name: string) => !/^example (level|area|entity|menu|button)$/i.test(name.trim()) && !isPlaceholder(name);
+  for (const element of design.ui.filter(u => !real(u.name))) { removeItem(design.ui, element.id); }
+  for (const element of design.ui) {
+    if (element.kind !== undefined && isPlaceholder(element.kind)) { delete element.kind; }
+    if (element.description !== undefined && isPlaceholder(element.description)) { delete element.description; }
+    if (element.visualHints) {
+      element.visualHints = element.visualHints.filter(v => !isPlaceholder(v));
+      if (element.visualHints.length === 0) { delete element.visualHints; }
+    }
+  }
   const removedLevels = design.levels.filter(l => !real(l.name));
   for (const level of removedLevels) { removeItem(design.levels, level.id); }
   for (const level of design.levels) {
@@ -133,12 +142,13 @@ export function buildImportPrompt(source: string, file: string, index: number, c
     'Convert the game design notes below into a design document in EXACTLY the Markdown format of the template.',
     'Rules:',
     '- Use the same headings, in the same order, spelled exactly the same. Keep every "## " section, even if it stays empty.',
-    '- Replace every <placeholder> with what the notes say. Leave a section empty when the notes say nothing about it. Never invent content, and do not copy the template\'s example level and entity.',
+    '- Replace every <placeholder> with what the notes say. Leave a section empty when the notes say nothing about it. Never invent content, and do not copy the template\'s example menu, button, level, area and entity.',
     count > 1
       ? `- These notes are part ${index} of ${count} of the file "${file}"; the other parts are converted separately, so most sections will stay empty.`
       : `- These notes come from the file "${file}"; other files may be converted separately, so leaving sections empty is normal.`,
     '- Lists are "- item" bullets. Each entity is a "### " heading under "## Entities", followed by "- **ID:** short-id", optionally "- **Parent:** parent-id", and its "#### " sub-headings.',
     '- Levels, and the places inside them (areas, regions, rooms...), are all "### " headings under "## Levels", each with "- **ID:** short-id". A place inside another one gets "- **Parent:** parent-id". Optional properties: "- **Kind:** ..." (such as City or Room) and "- **Music:** ...". Optional sub-headings: "#### Description" and "#### Properties" ("- name: value" bullets). Only add places the notes name.',
+    '- The UI works the same way: every menu, screen, HUD part, button or panel is a "### " heading under "## UI" with "- **ID:** short-id", optionally "- **Parent:** parent-id" (a button inside its menu) and "- **Kind:** ..." (such as Menu, HUD element or Button). Optional sub-headings: "#### Description", "#### Visual hints" ("- item" bullets) and "#### Properties" ("- name: value" bullets). Only add UI the notes name.',
     '- "#### Mechanics" and "#### Properties" hold only "- name: value" bullets. Write everything else about how an entity or place works (rules, phases, tables) in its "#### Description".',
     '- If the notes do not name the game, keep the title line as "# Game name from the notes".',
     '- Information that fits no heading goes into a final "## Notes" section.',
@@ -154,7 +164,7 @@ export function buildImportPrompt(source: string, file: string, index: number, c
 /** The placeholder title in the template; an answer that keeps it has no game name. */
 const TEMPLATE_NAME = 'Game name from the notes';
 
-/** An almost empty design document with one example level and entity, so the model sees every heading. */
+/** An almost empty design document with example UI elements, levels and an entity, so the model sees every heading. */
 function template(): string {
   const design = createEmptyDesign();
   design.name = TEMPLATE_NAME;
@@ -163,6 +173,10 @@ function template(): string {
     const hint = `<${field.label}, if the notes mention it>`;
     setField(design, field.key, field.kind === 'list' ? [hint] : hint);
   }
+  design.ui = [
+    { id: 'example-menu', name: 'Example menu', kind: 'Menu', description: 'What the menu is for.' },
+    { id: 'example-button', name: 'Example button', parentId: 'example-menu', kind: 'Button', visualHints: ['How it looks'], properties: { Action: 'what it does' } },
+  ];
   design.levels = [
     { id: 'example-level', name: 'Example level', kind: 'Level', music: 'Music description' },
     { id: 'example-area', name: 'Example area', parentId: 'example-level', kind: 'Area', description: 'What the area is like.', properties: { Climate: 'cold' } },

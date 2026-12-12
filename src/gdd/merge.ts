@@ -6,7 +6,7 @@
  * wrote is lost or rewritten behind their back:
  *   - an empty field is filled in with the imported text,
  *   - list items that are not there yet are added (lists never lose items),
- *   - entities are matched by name, levels by name inside the same parent level: new ones are
+ *   - entities are matched by name, levels and UI elements by name inside the same parent: new ones are
  *     added, matching ones are merged with the same rules,
  *   - when a field already has different text, it is left alone and reported as a "conflict".
  *
@@ -16,7 +16,7 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { DesignDocument, Entity, Level } from '../model/designDocument';
+import { DesignDocument, Entity, Level, UiElement } from '../model/designDocument';
 import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
 import { depthFirst, uniqueId, wouldLoop } from '../model/tree';
 import { UNTITLED, slug } from './markdown';
@@ -75,22 +75,30 @@ export function alignIds(reference: DesignDocument, imported: DesignDocument): D
     if (parent && parent !== entity.id) { entity.parentId = parent; } else { delete entity.parentId; }
   }
 
-  // Levels: matched by name inside the same (already matched) parent, because names such as
-  // "Boss room" can appear in many places. Parents are handled before their children.
-  const levelIds = new Map<string, string>();
-  const takenLevels = [...reference.levels];
-  for (const level of depthFirst(copy.levels)) {
-    const parent = level.parentId ? levelIds.get(level.parentId) : undefined;
-    const key = `${parent ?? ''}/${normalize(level.name)}`;
-    const match = reference.levels.find(l => same(l.name, level.name) && l.parentId === parent);
-    const id = match?.id ?? levelIds.get(key) ?? uniqueId(takenLevels, level.id || slug(level.name));
-    levelIds.set(level.id, id);
-    levelIds.set(key, id);
-    takenLevels.push({ ...level, id });
-    level.id = id;
-    if (parent) { level.parentId = parent; } else { delete level.parentId; }
-  }
+  // Levels and UI elements: matched by name inside the same (already matched) parent, because
+  // names such as "Boss room" or "Back button" can appear in many places.
+  copy.levels = alignTree(reference.levels, copy.levels);
+  copy.ui = alignTree(reference.ui, copy.ui);
   return copy;
+}
+
+/** Gives the items of `items` the IDs of their matches in `reference` (same name, same parent). Parents come first. */
+function alignTree<T extends { id: string; name: string; parentId?: string }>(reference: T[], items: T[]): T[] {
+  const ids = new Map<string, string>();
+  const taken: { id: string; name: string }[] = [...reference];
+  const ordered = depthFirst(items) as T[];
+  for (const item of ordered) {
+    const parent = item.parentId ? ids.get(item.parentId) : undefined;
+    const key = `${parent ?? ''}/${normalize(item.name)}`;
+    const match = reference.find(r => same(r.name, item.name) && r.parentId === parent);
+    const id = match?.id ?? ids.get(key) ?? uniqueId(taken, item.id || slug(item.name));
+    ids.set(item.id, id);
+    ids.set(key, id);
+    taken.push({ id, name: item.name });
+    item.id = id;
+    if (parent) { item.parentId = parent; } else { delete item.parentId; }
+  }
+  return ordered;
 }
 
 /**
@@ -176,6 +184,25 @@ export function mergeDesign(target: DesignDocument, imported: DesignDocument): M
     if (added > 0) { summary.added.push(`Properties of ${match.name}: ${added}`); }
   }
 
+  // UI elements: the same rules as levels.
+  for (const element of aligned.ui) {
+    const match = target.ui.find(u => u.id === element.id);
+    if (!match) {
+      target.ui.push(structuredClone(element));
+      summary.added.push(`UI element "${element.name}"`);
+      continue;
+    }
+    mergeText(`Kind of ${match.name}`, match.kind ?? '', element.kind ?? '', value => { match.kind = value; });
+    mergeText(`Description of ${match.name}`, match.description ?? '', element.description ?? '', value => { match.description = value; });
+    const hints = [...(match.visualHints ?? [])];
+    mergeList(`Visual hints of ${match.name}`, hints, element.visualHints ?? []);
+    if (hints.length > 0) { match.visualHints = hints; }
+    const properties = { ...(match.properties ?? {}) };
+    const added = mergePairs('Property', match.name, properties, element.properties ?? {});
+    if (Object.keys(properties).length > 0) { match.properties = properties; }
+    if (added > 0) { summary.added.push(`Properties of ${match.name}: ${added}`); }
+  }
+
   // Entities.
   for (const entity of aligned.entities) {
     const match = target.entities.find(e => e.id === entity.id);
@@ -205,6 +232,7 @@ export function mergeDesign(target: DesignDocument, imported: DesignDocument): M
   }
   // New items may name a parent that comes later in the list; put every list back in tree order.
   target.levels = depthFirst(target.levels) as Level[];
+  target.ui = depthFirst(target.ui) as UiElement[];
   target.entities = depthFirst(target.entities) as Entity[];
 
   // Sections Brikstep does not know (such as "## Notes") are added unless the same text is already there.

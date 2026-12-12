@@ -131,7 +131,7 @@ function sectionCard(proposal: MergeProposal, section: ProposalSection, applied:
   proposedBoxes.set(section.key, box);
   const state = usesCurrent ? 'keeps the current value'
     : section.imported.some(i => i.value.trim() === proposed) ? 'uses an imported value'
-    : !proposed ? (section.kind === 'level' || section.kind === 'entity' ? 'removes it' : 'empties it')
+    : !proposed ? (section.kind === 'level' || section.kind === 'ui' || section.kind === 'entity' ? 'removes it' : 'empties it')
     : 'combined or edited';
   const result = h('div', { class: 'merge-column' },
     h('div', { class: 'merge-column-head' }, h('strong', { text: 'Proposed' }), h('span', { class: 'hint', text: state })),
@@ -148,6 +148,7 @@ function addTip(section: ProposalSection): string {
   switch (section.kind) {
     case 'list': return 'Add the items of this file that the proposed list does not have yet';
     case 'level':
+    case 'ui':
     case 'entity': return 'Fill in the proposed fields that are empty, and add the list items and properties it does not have yet';
     case 'name': return 'Use this name';
     default: return 'Add this text to the proposed value as a new paragraph';

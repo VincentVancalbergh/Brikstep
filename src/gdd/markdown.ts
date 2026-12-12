@@ -16,8 +16,8 @@
  */
 
 import {
-  DesignDocument, Level, Entity, Choice, ConceptArtState, CropArea,
-  createEmptyDesign, VISUAL_TYPES, VisualType,
+  DesignDocument, Level, UiElement, Entity, Choice, ConceptArtState, CropArea,
+  createEmptyDesign, uiFromLists, VISUAL_TYPES, VisualType,
 } from '../model/designDocument';
 import { uniqueId, wouldLoop } from '../model/tree';
 import { GDD_SECTIONS, SimpleField, setField, getField } from '../model/fields';
@@ -36,10 +36,33 @@ const ENTITY_HEADINGS = {
   conceptArt: 'Concept art',
 };
 
-/** Sub-headings under each level; both are only written when they have content. */
-const LEVEL_HEADINGS = {
-  description: 'Description',
-  properties: 'Properties',
+/**
+ * Levels and UI elements are written the same way: a "### " heading with ID, Parent and a few
+ * more properties, then optional sub-headings, each only written when it has content.
+ */
+interface PlaceKind<T> {
+  /** For error messages: "level" or "UI element". */
+  label: string;
+  /** The properties besides ID and Parent, with the field each one is stored in. */
+  properties: { name: string; field: keyof T }[];
+  /** The optional sub-headings, with the field and what they hold. */
+  sections: { heading: string; field: keyof T; kind: 'text' | 'list' | 'pairs' }[];
+}
+
+const LEVEL_FORMAT: PlaceKind<Level> = {
+  label: 'level',
+  properties: [{ name: 'Kind', field: 'kind' }, { name: 'Music', field: 'music' }],
+  sections: [{ heading: 'Description', field: 'description', kind: 'text' }, { heading: 'Properties', field: 'properties', kind: 'pairs' }],
+};
+
+const UI_FORMAT: PlaceKind<UiElement> = {
+  label: 'UI element',
+  properties: [{ name: 'Kind', field: 'kind' }],
+  sections: [
+    { heading: 'Description', field: 'description', kind: 'text' },
+    { heading: 'Visual hints', field: 'visualHints', kind: 'list' },
+    { heading: 'Properties', field: 'properties', kind: 'pairs' },
+  ],
 };
 
 /** Sub-headings of an entity's concept art section. */
@@ -69,8 +92,11 @@ export function serializeGdd(doc: DesignDocument): string {
       out.push(`### ${sub.label}`, '');
       writeFieldBody(out, getField(doc, sub.key));
     }
+    if (section.tree === 'ui') {
+      doc.ui.forEach(element => writePlace(out, element, UI_FORMAT));
+    }
     if (section.tree === 'levels') {
-      doc.levels.forEach(level => writeLevel(out, level));
+      doc.levels.forEach(level => writePlace(out, level, LEVEL_FORMAT));
     }
     if (section.tree === 'entities') {
       doc.entities.forEach(entity => writeEntity(out, entity));
@@ -89,7 +115,14 @@ export function serializeGdd(doc: DesignDocument): string {
 /** One level as its own block of Markdown ("### name" and what is under it), used by merge proposals. */
 export function serializeLevel(level: Level): string {
   const out: string[] = [];
-  writeLevel(out, level);
+  writePlace(out, level, LEVEL_FORMAT);
+  return trimBlock(out);
+}
+
+/** One UI element as its own block of Markdown, used by merge proposals. */
+export function serializeUiElement(element: UiElement): string {
+  const out: string[] = [];
+  writePlace(out, element, UI_FORMAT);
   return trimBlock(out);
 }
 
@@ -109,9 +142,16 @@ function trimBlock(out: string[]): string {
 /** Reads a block written by serializeLevel (or edited by hand). Throws GddParseError when it is not one level. */
 export function parseLevelBlock(text: string): Level {
   const nodes = blockNodes(text, 'level');
-  const levels = readLevels(nodes, false);
+  const levels = readPlaces(nodes, LEVEL_FORMAT, false);
   if (levels.length !== 1) { throw new GddParseError('Only one level can be written here; put other levels in their own sections.'); }
   return levels[0];
+}
+
+/** Reads a block written by serializeUiElement. Throws GddParseError when it is not one UI element. */
+export function parseUiBlock(text: string): UiElement {
+  const elements = readPlaces(blockNodes(text, 'UI element'), UI_FORMAT, false);
+  if (elements.length !== 1) { throw new GddParseError('Only one UI element can be written here; put other elements in their own sections.'); }
+  return elements[0];
 }
 
 /** Reads a block written by serializeEntity (or edited by hand). Throws GddParseError when it is not one entity. */
@@ -142,21 +182,28 @@ function writeFieldBody(out: string[], value: string | string[]): void {
   }
 }
 
-/** Writes one level: its heading, its properties, and its description and properties sections. */
-function writeLevel(out: string[], level: Level): void {
-  out.push(`### ${oneLine(level.name)}`, '');
-  out.push(property('ID', level.id));
-  if (level.parentId) { out.push(property('Parent', level.parentId)); }
-  if (level.kind) { out.push(property('Kind', level.kind)); }
-  if (level.music) { out.push(property('Music', level.music)); }
-  out.push('');
-  if (level.description?.trim()) {
-    out.push(`#### ${LEVEL_HEADINGS.description}`, '');
-    writeFieldBody(out, level.description);
+/** Writes one level or UI element: its heading, its properties and its sub-sections that have content. */
+function writePlace<T extends { id: string; name: string; parentId?: string }>(out: string[], item: T, format: PlaceKind<T>): void {
+  out.push(`### ${oneLine(item.name)}`, '');
+  out.push(property('ID', item.id));
+  if (item.parentId) { out.push(property('Parent', item.parentId)); }
+  for (const p of format.properties) {
+    const value = item[p.field];
+    if (typeof value === 'string' && value) { out.push(property(p.name, value)); }
   }
-  if (level.properties && Object.keys(level.properties).length > 0) {
-    out.push(`#### ${LEVEL_HEADINGS.properties}`, '');
-    writeFieldBody(out, Object.entries(level.properties).map(([k, v]) => `${k}: ${v}`));
+  out.push('');
+  for (const sub of format.sections) {
+    const value = item[sub.field] as unknown;
+    if (sub.kind === 'text' && typeof value === 'string' && value.trim()) {
+      out.push(`#### ${sub.heading}`, '');
+      writeFieldBody(out, value);
+    } else if (sub.kind === 'list' && Array.isArray(value) && value.length > 0) {
+      out.push(`#### ${sub.heading}`, '');
+      writeFieldBody(out, value);
+    } else if (sub.kind === 'pairs' && value && typeof value === 'object' && Object.keys(value).length > 0) {
+      out.push(`#### ${sub.heading}`, '');
+      writeFieldBody(out, Object.entries(value).map(([k, v]) => `${k}: ${v}`));
+    }
   }
 }
 
@@ -303,7 +350,10 @@ export function parseGdd(text: string): DesignDocument {
       }
     } else if (section.tree === 'levels') {
       expectNoText(node, 'under "Levels"');
-      doc.levels = readLevels(node.children);
+      doc.levels = readPlaces(node.children, LEVEL_FORMAT);
+    } else if (section.tree === 'ui') {
+      expectNoText(node, 'under "UI"');
+      doc.ui = readUi(node.children);
     } else if (section.tree === 'entities') {
       expectNoText(node, 'under "Entities"');
       doc.entities = node.children.map(readEntity);
@@ -390,41 +440,52 @@ function readProperties(node: Node, allowed: string[]): Map<string, string> {
 }
 
 /**
- * Reads the levels. Each "### " heading is one level, with ID and Parent properties like entities.
+ * Reads levels or UI elements. Each "### " heading is one item, with ID and Parent properties like
+ * entities.
  *
  * Older files nested areas as deeper headings ("#### area" under "### level"). Those are still
- * read: every heading that is not Description or Properties becomes a level inside its parent.
+ * read: every heading that is not one of the known sub-headings becomes an item inside its parent.
  * The file is then written back in the flat form on the next change.
  */
-function readLevels(nodes: Node[], check = true): Level[] {
-  const levels: Level[] = [];
+function readPlaces<T extends { id: string; name: string; parentId?: string }>(nodes: Node[], format: PlaceKind<T>, check = true): T[] {
+  const items: T[] = [];
   const lines: number[] = [];
   const read = (node: Node, parentId: string | undefined) => {
-    const props = readProperties(node, ['ID', 'Parent', 'Kind', 'Music']);
-    const level: Level = { id: props.get('ID') || uniqueId(levels, slug(node.title)), name: node.title };
+    const props = readProperties(node, ['ID', 'Parent', ...format.properties.map(p => p.name)]);
+    const item = { id: props.get('ID') || uniqueId(items, slug(node.title)), name: node.title } as T;
     const parent = props.get('Parent') || parentId;
-    if (parent) { level.parentId = parent; }
-    if (props.get('Kind')) { level.kind = props.get('Kind'); }
-    if (props.get('Music')) { level.music = props.get('Music'); }
-    levels.push(level);
+    if (parent) { item.parentId = parent; }
+    for (const p of format.properties) {
+      if (props.get(p.name)) { (item as any)[p.field] = props.get(p.name); }
+    }
+    items.push(item);
     lines.push(node.line);
     for (const child of node.children) {
-      if (same(child.title, LEVEL_HEADINGS.description)) {
-        expectNoChildren(child);
-        const text = readText(child);
-        if (text) { level.description = text; }
-      } else if (same(child.title, LEVEL_HEADINGS.properties)) {
-        expectNoChildren(child);
-        const properties = readMechanics(child);
-        if (Object.keys(properties).length > 0) { level.properties = properties; }
-      } else {
-        read(child, level.id);   // an area written the old, nested way
-      }
+      const sub = format.sections.find(x => same(x.heading, child.title));
+      if (!sub) { read(child, item.id); continue; }   // an item written the old, nested way
+      expectNoChildren(child);
+      const value = sub.kind === 'text' ? readText(child) : sub.kind === 'list' ? readList(child) : readMechanics(child);
+      const empty = typeof value === 'string' ? !value : Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;
+      if (!empty) { (item as any)[sub.field] = value; }
     }
   };
   nodes.forEach(node => read(node, undefined));
-  if (check) { checkTree(levels, lines, 'level'); }
-  return levels;
+  if (check) { checkTree(items, lines, format.label); }
+  return items;
+}
+
+/**
+ * Reads the UI tree. Older files had two lists instead: "### Menus" and "### HUD" with one bullet
+ * per item. Those become a "Menus" and a "HUD" element with one element inside per bullet.
+ */
+function readUi(nodes: Node[]): UiElement[] {
+  const isOldList = (node: Node) => (same(node.title, 'Menus') || same(node.title, 'HUD')) && node.children.length === 0
+    && !node.body.some(l => /^\s*[-*+]\s+\*\*.+?:\*\*/.test(l.text));
+  if (nodes.length > 0 && nodes.every(isOldList)) {
+    const list = (title: string) => nodes.filter(n => same(n.title, title)).flatMap(readList);
+    return uiFromLists(list('Menus'), list('HUD'));
+  }
+  return readPlaces(nodes, UI_FORMAT);
 }
 
 /** One entity: properties under its heading, then its sub-sections. */
@@ -534,9 +595,10 @@ function readCrop(text: string, line: number): CropArea {
 
 /** IDs must be unique, every Parent must name an existing item, and no item may be inside itself. */
 function checkTree(items: { id: string; name: string; parentId?: string }[], lines: number[], kind: string): void {
+  const plural = kind === 'entity' ? 'entities' : `${kind}s`;
   const ids = new Set<string>();
   items.forEach((item, i) => {
-    if (ids.has(item.id)) { throw new GddParseError(`Two ${kind === 'entity' ? 'entities' : 'levels'} have the ID "${item.id}"`, lines[i]); }
+    if (ids.has(item.id)) { throw new GddParseError(`Two ${plural} have the ID "${item.id}"`, lines[i]); }
     ids.add(item.id);
   });
   items.forEach((item, i) => {

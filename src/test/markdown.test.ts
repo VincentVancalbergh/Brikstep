@@ -21,7 +21,12 @@ function fullDesign(): DesignDocument {
   doc.designPillars = ['Readable difficulty', 'Exploration over combat'];
   doc.genre = 'Platformer';
   doc.multiplayerModel = 'Singleplayer';
-  doc.ui = { menus: ['Main menu', 'Pause menu'], hud: ['Health bar'] };
+  doc.ui = [
+    { id: 'main-menu', name: 'Main menu', kind: 'Menu', description: 'Start, options, quit.' },
+    { id: 'start', name: 'Start', parentId: 'main-menu', kind: 'Button', visualHints: ['green', 'round'], properties: { Action: 'new game' } },
+    { id: 'hud', name: 'HUD' },
+    { id: 'health-bar', name: 'Health bar', parentId: 'hud', properties: { Position: 'top left' } },
+  ];
   doc.levels = [
     { id: 'forest', name: 'Forest', kind: 'Level', music: 'forest-theme', description: 'Tall trees.\n\nSecond paragraph.', properties: { Climate: 'damp', enemies: 3 } },
     { id: 'clearing', name: 'Clearing', parentId: 'forest' },
@@ -174,5 +179,26 @@ describe("headings", () => {
     assert.equal(parseGdd('# C# Quest\n\n## Engine\n\nUnity\n').name, 'C# Quest');
     const doc = parseGdd('# G\n\n## Engine\n\n#hashtag is text, not a heading\n');
     assert.equal(doc.engine, '#hashtag is text, not a heading');
+  });
+});
+
+describe("UI tree", () => {
+  it("reads the old Menus and HUD lists as a UI tree", () => {
+    const doc = parseGdd('# Game\n\n## UI\n\n### Menus\n\n- Main menu\n- Pause menu\n\n### HUD\n\n- Health bar\n');
+    assert.deepEqual(doc.ui.map(u => [u.id, u.name, u.parentId ?? '', u.kind]), [
+      ['menus', 'Menus', '', 'Menus'], ['main-menu', 'Main menu', 'menus', 'Menu'], ['pause-menu', 'Pause menu', 'menus', 'Menu'],
+      ['hud', 'HUD', '', 'HUD'], ['health-bar', 'Health bar', 'hud', 'HUD element'],
+    ]);
+    // Written back in the new form, and read again the same.
+    assert.deepEqual(parseGdd(serializeGdd(doc)).ui, doc.ui);
+  });
+
+  it("reads a UI element named Menus that has an ID as a normal element", () => {
+    const doc = parseGdd('# Game\n\n## UI\n\n### Menus\n\n- **ID:** menus\n- **Kind:** Group\n');
+    assert.deepEqual(doc.ui, [{ id: 'menus', name: 'Menus', kind: 'Group' }]);
+  });
+
+  it("names the line of a UI element with an unknown parent", () => {
+    assert.throws(() => parseGdd('# Game\n\n## UI\n\n### Start\n\n- **ID:** start\n- **Parent:** nowhere\n'), /unknown Parent "nowhere".*|line 7/);
   });
 });

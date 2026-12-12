@@ -56,7 +56,7 @@ describe("Design Document Model Tests", () => {
         assert.ok(doc[field].trim() !== "", `${where}: ${field}`);
       }
       assert.ok(MULTIPLAYER_MODELS.includes(doc.multiplayerModel), `${where}: unknown multiplayer model "${doc.multiplayerModel}"`);
-      assert.ok(doc.ui.menus.length > 0 && doc.ui.hud.length > 0, `${where}: menus and HUD`);
+      assert.ok(doc.ui.some(u => u.name === 'Menus') && doc.ui.some(u => u.parentId === 'hud'), `${where}: menus and HUD`);
       assert.ok(doc.levels.some(l => !l.parentId) && doc.levels.every(l => !l.parentId || doc.levels.some(p => p.id === l.parentId)), `${where}: levels with areas inside them`);
       assert.ok(doc.entities.length >= 3, `${where}: at least three entities`);
       const seen = new Set<string>();

@@ -2,7 +2,7 @@
 // Each preset pre-fills the Game Design fields with typical choices for a genre, which users can then modify.
 // Presets are listed in the README's Presets section. The name and pitch stay empty: they belong to the user's game.
 
-import { DesignDocument, Entity, Level, VisualType, createEmptyDesign, slug } from "./designDocument";
+import { DesignDocument, Entity, Level, VisualType, createEmptyDesign, slug, uiFromLists } from "./designDocument";
 import { uniqueId } from "./tree";
 
 /**
@@ -15,8 +15,8 @@ interface NestedLevel {
   areas: NestedLevel[];
 }
 
-/** A preset as written below: a design document with nested levels. */
-type PresetSource = Omit<DesignDocument, "levels"> & { levels: NestedLevel[] };
+/** A preset as written below: a design document with nested levels and the UI as two lists. */
+type PresetSource = Omit<DesignDocument, "levels" | "ui"> & { levels: NestedLevel[]; ui: { menus: string[]; hud: string[] } };
 
 /** Turns nested levels into the flat list of the design document, with IDs and parent links. */
 function flattenLevels(nested: NestedLevel[]): Level[] {
@@ -85,7 +85,7 @@ export const presetNames = (): string[] => {
  */
 export function createPreset(name: string): DesignDocument {
   const preset = presetSource(name);
-  return { ...preset, levels: flattenLevels(preset.levels) };
+  return { ...preset, levels: flattenLevels(preset.levels), ui: uiFromLists(preset.ui.menus, preset.ui.hud) };
 }
 
 /** The presets, with nested levels. */
@@ -93,7 +93,7 @@ function presetSource(name: string): PresetSource {
   switch (name) {
     // Blank - No predefined settings, serves as a clean slate.
     case "Blank":
-      return { ...createEmptyDesign(), levels: [] };
+      return { ...createEmptyDesign(), levels: [], ui: { menus: [], hud: [] } };
 
     // Platformer - side-on, singleplayer, levels with music per level, HP and lives.
     case "Platformer":

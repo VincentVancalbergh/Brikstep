@@ -10,7 +10,7 @@
  * (this is called a "discriminated union").
  */
 
-import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges } from '../model/designDocument';
+import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges, UiChanges } from '../model/designDocument';
 import type { DropPosition } from '../model/tree';
 import type { MergeProposal } from '../gdd/mergeProposal';
 import type { SimpleFieldKey } from '../model/fields';
@@ -74,10 +74,10 @@ export type GameDesignToWebview =
   | { type: 'parseError'; message: string }
   | { type: 'status'; status: Status | null };
 
-/** The two trees of the Game Design tab, which work the same way. */
-export type TreeName = 'levels' | 'entities';
+/** The three trees of the Game Design tab, which work the same way. */
+export type TreeName = 'ui' | 'levels' | 'entities';
 
-export type { LevelChanges, DropPosition };
+export type { LevelChanges, UiChanges, DropPosition };
 
 /** The entity fields the Game Design tab can change in one go. */
 export interface EntityChanges {
@@ -101,7 +101,10 @@ export type GameDesignFromWebview =
   | { type: 'importDocument' }
   | { type: 'openAsText' }
   | { type: 'openWorkflow'; id: WorkflowId }
-  /** Add a level or entity: at the top of its tree, or inside parentId. */
+  /** Add a UI element, level or entity: at the top of its tree, or inside parentId. */
+  | { type: 'addUiElement'; name: string; parentId?: string }
+  | { type: 'updateUiElement'; id: string; changes: UiChanges }
+  | { type: 'removeUiElement'; id: string }
   | { type: 'addLevel'; name: string; parentId?: string }
   | { type: 'updateLevel'; id: string; changes: LevelChanges }
   | { type: 'removeLevel'; id: string }
@@ -109,7 +112,7 @@ export type GameDesignFromWebview =
   | { type: 'updateEntity'; id: string; changes: EntityChanges }
   | { type: 'removeEntity'; id: string }
   /**
-   * Move a level or entity (with everything inside it) before, after or inside another one.
+   * Move a UI element, level or entity (with everything inside it) before, after or inside another one.
    * targetId undefined moves it to the end of the top level.
    */
   | { type: 'moveTreeItem'; tree: TreeName; id: string; targetId?: string; position: DropPosition };

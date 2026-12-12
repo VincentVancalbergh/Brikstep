@@ -104,3 +104,17 @@ describe("merge proposals", () => {
     assert.throws(() => applyProposal(current(), proposal), /Entity: Ghoul/);
   });
 });
+
+describe("merge proposals with UI elements", () => {
+  it("proposes a new UI element inside an existing one and applies it", () => {
+    const current = createEmptyDesign();
+    current.ui = [{ id: 'hud', name: 'HUD', kind: 'HUD' }];
+    const imported = createEmptyDesign();
+    imported.ui = [{ id: 'x', name: 'HUD' }, { id: 'y', name: 'Mana bar', parentId: 'x', visualHints: ['blue'] }];
+    const proposal = createProposal(current, [{ source: 'notes.md', design: imported }], 'game.gdd.md');
+    assert.deepEqual(proposal.sections.map(s => [s.key, s.label]), [['ui:y', 'UI: HUD / Mana bar']]);
+    useImported(proposal.sections[0], 0);
+    applyProposal(current, proposal);
+    assert.deepEqual(current.ui, [{ id: 'hud', name: 'HUD', kind: 'HUD' }, { id: 'y', name: 'Mana bar', parentId: 'hud', visualHints: ['blue'] }]);
+  });
+});
