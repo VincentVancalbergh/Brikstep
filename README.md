@@ -64,7 +64,7 @@ In the Brikstep Side bar the user can open the following workflows:
 - Game Design UI (see Game Design section)
 - Concept art (see Description-to-concept-art pipeline)
 - 3D Entities (see Concept-art-to-3D-model pipeline)
-- Rigging (see Rigging)
+- Rigging (see Rigging; done in the separate Rigstep app)
 - 2D Entities (see Concept-art-to-2D pipeline)
 - Level(area)s (see Concept-art-to-level(-area) pipeline)
 - Music (see Music generation)
@@ -224,15 +224,16 @@ Similar UI to the concept art pipeline
 
 ## Rigging
 
-1. **Skeleton:**
-   - Brikstep proposes a skeleton based on the target game engine.
-   - The user can instead import a skeleton from popular formats.
-   - A built-in skeleton editor allows manual changes.
-2. **Skinning proposal:** Brikstep proposes where the skeleton sits relative to the model and the bone weights that drive each part of the mesh.
-3. **Refinement:**
-   - The user can reposition the skeleton relative to the model.
-   - The user can move the skeleton without editing it, to check whether the model deforms correctly.
-   - Weights can be adjusted at any time, independent of skeleton edits.
+Rigging is done by [Rigstep](https://github.com/VincentVancalbergh/Rigstep), a separate app made by the same author: a rigging tool for gamers, built with Godot, with game-editor controls. It works on its own as well, so people who do not use Brikstep can rig their models with it too. Rigstep's README describes the tool in full.
+
+In Brikstep, the Rigging workflow:
+
+1. Lists the entities whose 3D model is finished, so the user can choose which to rig.
+2. Starts Rigstep with the chosen entity's model and the target engine from the design document, so Rigstep opens with the matching skeleton template (Godot, Unity, Unreal Engine or Mixamo naming).
+3. In Rigstep, the user fits the skeleton, accepts or refines the proposed skin weights, and tests the rig by posing it.
+4. When the user exports, Brikstep stores the path of the rigged model under the entity in the design document.
+
+Rigstep can be found through a setting (its install path); the Rigging workflow explains how to install it if it is missing.
 
 ## Concept-art-to-2D pipeline
 

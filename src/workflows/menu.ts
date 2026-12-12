@@ -28,7 +28,7 @@ export const WORKFLOWS: Workflow[] = [
   { id: 'entities3d', label: '3D Entities', icon: 'symbol-namespace', built: false,
     description: 'From the T-pose reference to a 3D model (suggested Trellis.2), choosing between generated models.' },
   { id: 'rigging', label: 'Rigging', icon: 'person', built: false,
-    description: 'A skeleton for the 3D model, the skinning proposal, and refinement of bones and weights.' },
+    description: 'Opens a finished 3D model in Rigstep, the separate rigging app, to fit a skeleton and skin weights; the rigged model is stored in the design document.' },
   { id: 'entities2d', label: '2D Entities', icon: 'file-media', built: false,
     description: 'From concept art to animated 2D sprites, packed into sprite sheets.' },
   { id: 'levels', label: 'Level(area)s', icon: 'map', built: false,
