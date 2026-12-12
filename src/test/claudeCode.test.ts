@@ -6,7 +6,7 @@ import * as assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
-import { ClaudeCodeBackend, readStreamLine, checkClaudeCode } from "../ai/claudeCode";
+import { ClaudeCodeBackend, readStreamLine, checkClaudeCode, checkClaudeModels } from "../ai/claudeCode";
 import { CancelledError } from "../errors";
 
 const delta = (text: string) => JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
@@ -88,5 +88,23 @@ describe("ClaudeCodeBackend", () => {
       return child as ChildProcess;
     };
     await assert.rejects(checkClaudeCode(spawner), /could not be started/);
+  });
+});
+
+describe("checkClaudeModels", () => {
+  it("marks models the plan refuses as unavailable, with Claude Code's reason", async () => {
+    const init = (model: string) => JSON.stringify({ type: 'system', subtype: 'init', model });
+    const spawner = (args: string[]) => {
+      const alias = args[args.indexOf('--model') + 1];
+      const lines = alias === 'fable'
+        ? [init('claude-fable-5-2'), result('Fable 5.2 requires usage credits.', true)]
+        : [init(`claude-${alias}-5-5`), result('ok')];
+      return fakeClaude(lines).spawner(args);
+    };
+    const models = await checkClaudeModels(spawner, ['sonnet', 'fable']);
+    assert.deepEqual(models, [
+      { alias: 'sonnet', fullName: 'claude-sonnet-5-5', available: true },
+      { alias: 'fable', fullName: 'claude-fable-5-2', available: false, reason: 'Fable 5.2 requires usage credits.' },
+    ]);
   });
 });

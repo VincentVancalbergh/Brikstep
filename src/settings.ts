@@ -14,7 +14,7 @@ import {
 } from './ai/imageOperations';
 import { ComfyClient } from './ai/comfyui';
 import { isLocalHost } from './ai/comfyStart';
-import { CLAUDE_MODEL_ALIASES } from './ai/claudeCode';
+import { CLAUDE_MODEL_ALIASES, ClaudeModelInfo, checkClaudeModels } from './ai/claudeCode';
 import type { AiState } from './shared/messages';
 
 /** vscode.workspace.getConfiguration('brikstep') reads every setting whose name starts with "brikstep.". */
@@ -99,12 +99,34 @@ export function settingsLocation(): string {
 }
 
 /**
+ * Which Claude models the account may use, remembered until VS Code closes or Refresh models is
+ * pressed, because finding out asks every model (see checkClaudeModels).
+ */
+let claudeModelCache: Promise<ClaudeModelInfo[]> | undefined;
+
+/** Forgets what is known about installed and available models, so the next aiState asks again. */
+export function forgetModelLists(): void {
+  claudeModelCache = undefined;
+}
+
+/** The Claude models, checked only once an operation uses Claude Code. */
+function claudeModels(operations: OperationSettings): Promise<ClaudeModelInfo[]> {
+  if (!Object.values(operations).some(o => o.provider === 'claude-code')) {
+    return Promise.resolve(claudeModelCache ? claudeModelCache : CLAUDE_MODEL_ALIASES.map(alias => ({ alias })));
+  }
+  claudeModelCache ??= checkClaudeModels();
+  return claudeModelCache;
+}
+
+/**
  * Everything the AI models section of the Game Design tab needs. Asks Ollama and ComfyUI which
  * models are installed (both at the same time, each giving up after 10 seconds).
  */
 export async function aiState(): Promise<AiState> {
   const comfy = new ComfyClient(comfyuiHost());
-  const [ollamaModels, comfyReachable, ...imageModelLists] = await Promise.all([
+  const operations = operationSettings();
+  const [claude, ollamaModels, comfyReachable, ...imageModelLists] = await Promise.all([
+    claudeModels(operations),
     listOllamaModels(ollamaHost()),
     comfy.isAvailable(),
     ...IMAGE_OPERATION_NAMES.map(op => comfy.listModels(IMAGE_MODEL_KIND[op].folder)),
@@ -122,7 +144,7 @@ export async function aiState(): Promise<AiState> {
     operationLabels: OPERATION_LABELS,
     providerLabels: PROVIDER_LABELS,
     ollamaModels,
-    claudeModels: CLAUDE_MODEL_ALIASES,
+    claudeModels: claude as ClaudeModelInfo[],
     ollamaHost: ollamaHost(),
     savedIn: settingsLocation(),
   };

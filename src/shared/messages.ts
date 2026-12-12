@@ -32,8 +32,8 @@ export interface AiState {
   ollamaHost: string;
   /** Where the choices are saved, in words for the user. */
   savedIn: string;
-  /** Model names suggested for Claude Code. */
-  claudeModels: string[];
+  /** The Claude Code models, and whether the signed-in account may use each (undefined: not checked). */
+  claudeModels: { alias: string; fullName?: string; available?: boolean; reason?: string }[];
   /** The image operations (run in ComfyUI): the chosen model of each, and their labels. */
   imageOperations: Record<string, { provider: string; model: string }>;
   imageOperationLabels: Record<string, string>;

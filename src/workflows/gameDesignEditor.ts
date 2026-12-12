@@ -17,7 +17,7 @@ import { slug } from '../gdd/markdown';
 import { GameDesignFromWebview, GameDesignToWebview } from '../shared/messages';
 import { changeDesign, readDesign, openAsText, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { aiState, saveOperation, saveImageOperation } from '../settings';
+import { aiState, saveOperation, saveImageOperation, forgetModelLists } from '../settings';
 import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
 import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
@@ -70,7 +70,11 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
 
     switch (message.type) {
       case 'ready':
+        await sendState();
+        break;
       case 'refreshModels':
+        // Ask Ollama, ComfyUI and Claude Code again which models there are.
+        forgetModelLists();
         await sendState();
         break;
       case 'setName':

@@ -137,7 +137,7 @@ form.append(
     h('button', { class: 'link', text: 'Open ComfyUI', title: "Open ComfyUI's web page in the browser",
       on: { click: () => send({ type: 'openComfyUi' }) } })),
   h('div', { class: 'toolbar' },
-    h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the lists of installed models from Ollama and ComfyUI again, for example after downloading one',
+    h('button', { class: 'secondary', text: 'Refresh models', title: 'Read the lists of installed models from Ollama and ComfyUI again, and check again which Claude models your plan includes',
       on: { click: () => send({ type: 'refreshModels' }) } })),
   h('div', { class: 'hint', text: 'Downloaded a model in Ollama, or added one to ComfyUI (restart ComfyUI after adding files)? Press Refresh models to see it in the lists.' }),
 );
@@ -359,43 +359,66 @@ function updateEntityEditor(doc: DesignDocument): void {
 
 // ----- AI models -----
 
+interface Choice { value: string; label: string; disabled?: boolean; title?: string }
+
+/**
+ * A dropdown of choices. The current value is always in it, even when it is not among the choices
+ * (then marked with `missingNote`), so the screen never shows something other than the setting.
+ */
+function choiceList(choices: Choice[], current: string, missingNote: string): HTMLSelectElement {
+  const all = choices.some(c => c.value === current) ? choices : [{ value: current, label: `${current} (${missingNote})` }, ...choices];
+  const select = h('select', { attrs: { 'aria-label': 'Model' } },
+    ...all.map(c => h('option', { text: c.label, attrs: { value: c.value, ...(c.disabled ? { disabled: '' } : {}), ...(c.title ? { title: c.title } : {}) } })));
+  select.value = current;
+  return select;
+}
+
+/** The model control of a text operation: a dropdown for Ollama and Claude Code, a text field for the others. */
+function modelPicker(ai: AiState, provider: string, current: string): HTMLSelectElement | HTMLInputElement {
+  if (provider === 'ollama') {
+    return choiceList(ai.ollamaModels.map(m => ({ value: m, label: m })), current, 'not installed in Ollama');
+  }
+  if (provider === 'claude-code') {
+    // Models the account may not use are shown greyed out, with Claude Code's reason as the tooltip.
+    return choiceList(ai.claudeModels.map(m => ({
+      value: m.alias,
+      label: `${m.alias}${m.fullName ? ` (${m.fullName})` : ''}${m.available === false ? ' – not in your plan' : ''}`,
+      disabled: m.available === false,
+      title: m.reason ?? (m.available === undefined ? 'Not checked yet: press Refresh models' : undefined),
+    })), current, 'unknown model');
+  }
+  return h('input', { attrs: { type: 'text', value: current, 'aria-label': 'Model' } });
+}
+
 function renderAi(ai: AiState): void {
-  // Each provider has its own list of suggested model names.
-  const listFor = (provider: string) => provider === 'claude-code' ? 'claude-models' : 'ollama-models';
   aiRows.replaceChildren(
-    h('datalist', { attrs: { id: 'ollama-models' } }, ...ai.ollamaModels.map(m => h('option', { attrs: { value: m } }))),
-    h('datalist', { attrs: { id: 'claude-models' } }, ...ai.claudeModels.map(m => h('option', { attrs: { value: m } }))),
     ...Object.keys(ai.operations).map(operation => {
       const provider = h('select', { attrs: { 'aria-label': 'Provider' } },
         ...Object.entries(ai.providerLabels).map(([value, label]) => h('option', { text: label, attrs: { value } })));
       provider.value = ai.operations[operation].provider;
-      const model = h('input', { attrs: { type: 'text', list: listFor(provider.value), value: ai.operations[operation].model, 'aria-label': 'Model' } });
+      const model = modelPicker(ai, provider.value, ai.operations[operation].model);
       // Both controls send the current values of both, so the setting always matches what is on screen.
       const save = () => send({ type: 'setOperation', operation, provider: provider.value, model: model.value });
       provider.addEventListener('change', () => {
         // A model name of one provider means nothing to another, so switch to a sensible one.
-        const isClaudeName = ai.claudeModels.includes(model.value) || model.value.startsWith('claude');
-        if (provider.value === 'claude-code' && !isClaudeName) { model.value = ai.claudeModels[0] ?? 'sonnet'; }
-        if (provider.value === 'ollama' && isClaudeName) { model.value = ai.ollamaModels[0] ?? 'qwen2.5-coder:14b'; }
-        model.setAttribute('list', listFor(provider.value));
-        save();
+        const fallback = provider.value === 'claude-code' ? (ai.claudeModels.find(m => m.available !== false)?.alias ?? 'sonnet')
+          : provider.value === 'ollama' ? (ai.ollamaModels[0] ?? 'qwen2.5-coder:14b') : model.value;
+        send({ type: 'setOperation', operation, provider: provider.value, model: fallback });
       });
       model.addEventListener('change', save);
       return h('div', { class: 'ai-row' }, h('span', { text: ai.operationLabels[operation] ?? operation }), provider, model);
     }),
   );
   imageRows.replaceChildren(...Object.keys(ai.imageOperations).map(operation => {
-    const listId = `image-models-${operation}`;
     // ComfyUI is the only place image steps can run, so the provider is shown but cannot be changed.
     const provider = h('select', { attrs: { 'aria-label': 'Provider', disabled: '' } },
       ...Object.entries(ai.imageProviderLabels).map(([value, label]) => h('option', { text: label, attrs: { value } })));
     const installed = ai.imageModels[operation] ?? [];
     const chosen = ai.imageOperations[operation].model;
-    const model = h('input', { attrs: { type: 'text', list: listId, value: chosen, 'aria-label': 'Model' } });
-    model.addEventListener('change', () => { if (model.value.trim()) { send({ type: 'setImageOperation', operation, model: model.value }); } });
+    const model = choiceList(installed.map(file => ({ value: file, label: file })), chosen, ai.comfyReachable ? 'not installed in ComfyUI' : 'ComfyUI not reachable');
+    model.addEventListener('change', () => { send({ type: 'setImageOperation', operation, model: model.value }); });
     const missing = ai.comfyReachable && !installed.includes(chosen);
     return h('div', {},
-      h('datalist', { attrs: { id: listId } }, ...installed.map(m => h('option', { attrs: { value: m } }))),
       h('div', { class: 'ai-row' }, h('span', { text: ai.imageOperationLabels[operation] ?? operation }), provider, model),
       h('div', { class: missing ? 'hint error-text' : 'hint' },
         missing ? `Not installed in ComfyUI. Needs ${ai.imageModelHints[operation]}.` : `Needs ${ai.imageModelHints[operation]}.`,

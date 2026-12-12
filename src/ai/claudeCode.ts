@@ -21,7 +21,19 @@ import type { Backend, GenerateOptions } from './operations';
 export const CLAUDE_COMMAND = 'claude';
 
 /** Model names Claude Code accepts as short aliases; it picks the latest model of each family. */
-export const CLAUDE_MODEL_ALIASES = ['sonnet', 'opus', 'haiku'];
+export const CLAUDE_MODEL_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
+
+/** What Brikstep found out about one Claude model for the signed-in account. */
+export interface ClaudeModelInfo {
+  /** The alias passed to "claude --model", such as "sonnet". */
+  alias: string;
+  /** The full name Claude Code chose for the alias, such as "claude-sonnet-5-5", when known. */
+  fullName?: string;
+  /** Whether the account may use the model: true, false, or undefined when it could not be checked. */
+  available?: boolean;
+  /** Why the model cannot be used, in Claude Code's words. */
+  reason?: string;
+}
 
 /** How long "claude --version" may take before Brikstep decides Claude Code is not working. */
 export const CLAUDE_CHECK_TIMEOUT_MS = 10000;
@@ -142,6 +154,60 @@ function notInstalled(detail: string): AiError {
   return new AiError('Claude Code could not be started. Install it (see claude.com/claude-code), run "claude" once in a terminal to sign in, then restart VS Code so it finds the program.', detail);
 }
 
+/** The options every "claude" run gets: one answer, streamed, no tools, nothing saved. */
+function printArgs(model: string): string[] {
+  return [
+    '-p',                                 // answer once and end, without the interactive screen
+    '--output-format', 'stream-json',     // the answer as JSON lines, while it is written
+    '--verbose',                          // needed by stream-json
+    '--include-partial-messages',         // send the text in small pieces, not only at the end
+    '--no-session-persistence',           // do not keep this conversation in Claude Code's history
+    '--strict-mcp-config',                // do not start the user's MCP servers
+    '--tools', '',                        // no tools: Claude only writes text
+    '--model', model,
+  ];
+}
+
+/**
+ * Finds out which Claude models the signed-in account may use. Claude Code has no command that
+ * lists them, so Brikstep asks each model for a one-word reply: a model the plan does not include
+ * is refused at once (without using any usage), the others answer in a few seconds and use a tiny
+ * amount of usage. All models are asked at the same time.
+ */
+export async function checkClaudeModels(spawner: Spawner = spawnClaude, aliases: string[] = CLAUDE_MODEL_ALIASES): Promise<ClaudeModelInfo[]> {
+  return Promise.all(aliases.map(alias => new Promise<ClaudeModelInfo>(resolve => {
+    const info: ClaudeModelInfo = { alias };
+    let child: ChildProcess;
+    try {
+      child = spawner(printArgs(alias));
+    } catch (error) {
+      resolve({ ...info, reason: String(error) });
+      return;
+    }
+    let pending = '';
+    const timer = setTimeout(() => { stop(child); }, 60000);
+    child.stdout?.on('data', chunk => {
+      pending += String(chunk);
+      const lines = pending.split('\n');
+      pending = lines.pop()!;
+      for (const line of lines) {
+        try {
+          const data = JSON.parse(line) as { type?: string; subtype?: string; model?: string };
+          if (data.type === 'system' && data.subtype === 'init' && data.model) { info.fullName = data.model; }
+        } catch { /* not JSON */ }
+        const part = readStreamLine(line);
+        if (part.result !== undefined) {
+          info.available = !part.isError;
+          if (part.isError) { info.reason = part.result; }
+        }
+      }
+    });
+    child.on('error', error => { clearTimeout(timer); resolve({ ...info, reason: String(error) }); });
+    child.on('close', () => { clearTimeout(timer); resolve(info); });
+    child.stdin?.end('Reply with the single word: ok', 'utf8');
+  })));
+}
+
 /** Runs operations with the "claude" command-line tool. */
 export class ClaudeCodeBackend implements Backend {
   /** Remembers a successful checkClaudeCode, so a bulk run checks only once. */
@@ -157,16 +223,7 @@ export class ClaudeCodeBackend implements Backend {
     }
     if (options.signal?.aborted) { throw new CancelledError(); }
 
-    const child = this.spawner([
-      '-p',                                 // answer once and end, without the interactive screen
-      '--output-format', 'stream-json',     // the answer as JSON lines, while it is written
-      '--verbose',                          // needed by stream-json
-      '--include-partial-messages',         // send the text in small pieces, not only at the end
-      '--no-session-persistence',           // do not keep this conversation in Claude Code's history
-      '--strict-mcp-config',                // do not start the user's MCP servers
-      '--tools', '',                        // no tools: Claude only writes text
-      '--model', this.model,
-    ]);
+    const child = this.spawner(printArgs(this.model));
 
     return await new Promise<string>((resolve, reject) => {
       let text = '';
