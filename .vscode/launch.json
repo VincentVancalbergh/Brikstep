@@ -1,9 +1,9 @@
 {
   // F5 starts a second VS Code window (the "Extension Development Host") with Brikstep loaded.
   // The extension is compiled first by the "npm: build" task in tasks.json.
-  // "--disable-extensions" starts the debug window with only Brikstep loaded: other extensions
-  // (Copilot, Python, ...) do not run there, so their errors cannot pause the debugger.
-  // Your normal VS Code window keeps all its extensions.
+  // "--disable-extension=GitHub.copilot-chat" turns off Copilot in the debug window only: its own
+  // errors kept pausing the debugger. Other extensions still load. Add one such line per extension
+  // to turn off more. Your normal VS Code window keeps all its extensions.
   // Pick a configuration in the drop-down at the top of the Run and Debug panel; F5 remembers the choice.
   "version": "0.2.0",
   "configurations": [
@@ -11,7 +11,7 @@
       "name": "Run Brikstep",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions"],
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extension=GitHub.copilot-chat"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       // Hide the code of other extensions in the call stack (it is not Brikstep's).
       "skipFiles": ["<node_internals>/**", "**/resources/app/extensions/**", "**/.vscode/extensions/**"],
@@ -23,7 +23,7 @@
       "name": "Run Brikstep in a folder…",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions", "${input:testFolder}"],
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extension=GitHub.copilot-chat", "${input:testFolder}"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       // Hide the code of other extensions in the call stack (it is not Brikstep's).
       "skipFiles": ["<node_internals>/**", "**/resources/app/extensions/**", "**/.vscode/extensions/**"],
