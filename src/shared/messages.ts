@@ -68,6 +68,8 @@ export type WorkflowId =
 export type GameDesignToWebview =
   /** The whole document, sent whenever the file changes. */
   | { type: 'state'; design: DesignDocument; presets: string[] }
+  /** The headings of the sections the user folded away earlier (sent once, when the tab opens). */
+  | { type: 'folded'; headings: string[] }
   /** The file could not be read; the form is hidden and the message explains why. */
   | { type: 'parseError'; message: string }
   | { type: 'status'; status: Status | null };
@@ -91,6 +93,8 @@ export interface EntityChanges {
 /** Messages from the Game Design webview to the extension. */
 export type GameDesignFromWebview =
   | { type: 'ready' }
+  /** The user folded or unfolded a section; these are the headings of all folded sections now. */
+  | { type: 'setFolded'; headings: string[] }
   | { type: 'setName'; value: string }
   | { type: 'setField'; key: SimpleFieldKey; value: string | string[] }
   | { type: 'applyPreset'; name: string }

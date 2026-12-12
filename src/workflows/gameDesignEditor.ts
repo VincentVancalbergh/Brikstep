@@ -19,6 +19,7 @@ import { GameDesignFromWebview, GameDesignToWebview } from '../shared/messages';
 import { changeDesign, readDesign, openAsText, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
 import { reportError } from '../report';
+import { foldedSections, saveFoldedSections } from '../uiState';
 import { importDesignDocument } from './importDocument';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
@@ -68,7 +69,11 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
 
     switch (message.type) {
       case 'ready':
+        post({ type: 'folded', headings: foldedSections() });
         await sendState();
+        break;
+      case 'setFolded':
+        await saveFoldedSections(message.headings);
         break;
       case 'setName':
         await change(d => { d.name = message.value.trim(); });

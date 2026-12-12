@@ -117,3 +117,15 @@ pre.merge-value { margin: 0; padding: 6px 8px; white-space: pre-wrap; word-break
   background: var(--vscode-textBlockQuote-background); border-radius: 2px; font-family: var(--vscode-editor-font-family); font-size: 0.9em; }
 textarea.merge-proposed { width: 100%; font-family: var(--vscode-editor-font-family); font-size: 0.9em; }
 .merge-footer { position: sticky; bottom: 0; padding: 8px 0; background: var(--vscode-editor-background); border-top: 1px solid var(--vscode-panel-border); }
+
+/* Foldable sections of the Game Design form. The heading is the summary line: click it to fold. */
+details.section > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none;
+  margin: 1.6em 0 0.4em; padding-bottom: 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+details.section > summary::-webkit-details-marker { display: none; }
+details.section > summary::before { content: '▾'; width: 1em; flex: none; font-size: 1.3em; line-height: 1; color: var(--vscode-descriptionForeground); }
+details.section:not([open]) > summary::before { content: '▸'; }
+details.section > summary h2 { margin: 0; padding: 0; border: none; flex: none; }
+/* The preview only shows while the section is folded, on one line, cut off with "…". */
+.section-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-descriptionForeground); }
+details.section[open] .section-preview { display: none; }
+details.section:not([open]) > summary { margin: 0.6em 0 0; }

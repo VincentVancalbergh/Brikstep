@@ -21,6 +21,11 @@ import { TreeView } from './treeView';
 const send = connect<GameDesignToWebview, GameDesignFromWebview>(onMessage);
 const app = document.getElementById('app')!;
 
+/**
+ * The folded sections as the extension last knew them, so only real changes are sent. The page
+ * starts with every section open, which must not be saved over what the extension remembers.
+ */
+let knownFolded = '[]';
 /** The last document received from the extension. */
 let design: DesignDocument | undefined;
 
@@ -46,6 +51,8 @@ const header = h('div', {},
     h('button', { class: 'secondary', text: 'Import…', title: 'Let the AI convert an existing design document into this format',
       on: { click: () => send({ type: 'importDocument' }) } }),
     h('span', { class: 'spacer' }),
+    h('button', { class: 'link', text: 'Fold all', title: 'Fold every section away, to see only the headings', on: { click: () => foldAll(false) } }),
+    h('button', { class: 'link', text: 'Unfold all', on: { click: () => foldAll(true) } }),
     h('button', { class: 'secondary', text: 'Open as text', title: 'Edit the Markdown file directly',
       on: { click: () => send({ type: 'openAsText' }) } }),
     h('button', { class: 'secondary', text: 'AI models', title: 'Choose which AI model runs each step (opens the AI models tab)',
@@ -89,23 +96,50 @@ const levelTree = new TreeView('levels', 'No levels yet.', message => send(messa
 const entityTree = new TreeView('entities', 'No entities yet.', message => send(message), () => { if (design) { updateEntityEditor(design); } });
 const levelEditor = h('div', { class: 'editor-box' });
 const entityEditor = h('div', { class: 'editor-box' });
+/**
+ * Each section of the form can be folded away by clicking its heading, since many are filled in
+ * once and then left alone. A folded section shows a short preview of its content in the heading.
+ * Which sections are folded is remembered by the extension, per project.
+ */
+const sectionBoxes = new Map<string, { details: HTMLDetailsElement; preview: HTMLElement }>();
+
+/** Folds or unfolds every section at once. */
+function foldAll(open: boolean): void {
+  for (const { details } of sectionBoxes.values()) { details.open = open; }
+}
+
+function saveFolded(): void {
+  const headings = [...sectionBoxes].filter(([, box]) => !box.details.open).map(([heading]) => heading);
+  if (JSON.stringify(headings) === knownFolded) { return; }
+  knownFolded = JSON.stringify(headings);
+  send({ type: 'setFolded', headings });
+}
+
 for (const section of GDD_SECTIONS) {
-  form.append(h('h2', { text: section.heading }));
+  const preview = h('span', { class: 'section-preview' });
+  const details = h('details', { class: 'section', attrs: { open: '' } },
+    h('summary', { title: 'Click to fold or unfold this section' }, h('h2', { text: section.heading }), preview));
+  // 'toggle' fires after the section opened or closed, also when foldAll changes it.
+  details.addEventListener('toggle', saveFolded);
+  sectionBoxes.set(section.heading, { details, preview });
+  form.append(details);
+  /** Puts the section's content inside its foldable box. */
+  const add = (...children: HTMLElement[]) => details.append(...children);
   if (section.field) {
-    form.append(fieldBlock(section.field, false));
+    add(fieldBlock(section.field, false));
   }
   if (section.subfields) {
-    form.append(h('div', { class: 'columns' }, ...section.subfields.map(f => fieldBlock(f, true))));
+    add(h('div', { class: 'columns' }, ...section.subfields.map(f => fieldBlock(f, true))));
   }
   if (section.tree === 'levels') {
-    form.append(h('div', { class: 'hint', text: 'Levels, and the places inside them, as deep as the game needs: for example world, continent, country, city, street, house, floor, room. A place inherits the music and properties of the places it is in. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
-    form.append(h('div', { class: 'split' },
+    add(h('div', { class: 'hint', text: 'Levels, and the places inside them, as deep as the game needs: for example world, continent, country, city, street, house, floor, room. A place inherits the music and properties of the places it is in. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
+    add(h('div', { class: 'split' },
       h('div', {}, levelTree.el, addRow('New level name', name => { levelTree.expectNewItem(); send({ type: 'addLevel', name }); })),
       levelEditor));
   }
   if (section.tree === 'entities') {
-    form.append(h('div', { class: 'hint', text: 'Every character, enemy, item and object. An entity inside another one inherits its mechanics. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
-    form.append(h('div', { class: 'split' },
+    add(h('div', { class: 'hint', text: 'Every character, enemy, item and object. An entity inside another one inherits its mechanics. Drag to reorder: drop on the top or bottom of a row to place it before or after, in the middle to put it inside.' }));
+    add(h('div', { class: 'split' },
       h('div', {}, entityTree.el, addRow('New entity name', name => { entityTree.expectNewItem(); send({ type: 'addEntity', name }); })),
       entityEditor));
   }
@@ -141,6 +175,11 @@ function onMessage(message: GameDesignToWebview): void {
       form.hidden = false;
       applyState(message.design, message.presets);
       break;
+    case 'folded':
+      // Restore the sections the user folded earlier; restoring them is not a change to save.
+      for (const [heading, { details }] of sectionBoxes) { details.open = !message.headings.includes(heading); }
+      knownFolded = JSON.stringify([...sectionBoxes.keys()].filter(heading => message.headings.includes(heading)));
+      break;
     case 'parseError':
       parseErrorBox.textContent = message.message;
       errorPanel.hidden = false;
@@ -161,10 +200,32 @@ function applyState(doc: DesignDocument, presets: string[]): void {
     const value = getField(doc, key as SimpleField['key']);
     setValue(input, Array.isArray(value) ? value.join('\n') : value);
   }
+  updatePreviews(doc);
   levelTree.render(doc.levels.map(l => ({ id: l.id, name: l.name, parentId: l.parentId, note: l.kind })));
   entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
   updateLevelEditor(doc);
   updateEntityEditor(doc);
+}
+
+/** The short text after a section's heading, telling what is in it (shown when it is folded). */
+function updatePreviews(doc: DesignDocument): void {
+  for (const section of GDD_SECTIONS) {
+    let text = '';
+    if (section.tree === 'levels') {
+      text = doc.levels.length === 0 ? 'empty' : `${doc.levels.length} level${doc.levels.length === 1 ? '' : 's'}: ${doc.levels.filter(l => !l.parentId).map(l => l.name).join(', ')}`;
+    } else if (section.tree === 'entities') {
+      text = doc.entities.length === 0 ? 'empty' : `${doc.entities.length} entit${doc.entities.length === 1 ? 'y' : 'ies'}: ${doc.entities.map(e => e.name).join(', ')}`;
+    } else {
+      const fields = [...(section.field ? [section.field] : []), ...(section.subfields ?? [])];
+      const values = fields.map(f => getField(doc, f.key)).map(v => (Array.isArray(v) ? v.join(', ') : v).trim()).filter(Boolean);
+      text = values.length === 0 ? 'empty' : values.join(' · ');
+    }
+    const preview = sectionBoxes.get(section.heading)?.preview;
+    if (preview) {
+      preview.textContent = text.replace(/\s+/g, ' ');
+      preview.title = text;
+    }
+  }
 }
 
 // ----- Detail cards -----

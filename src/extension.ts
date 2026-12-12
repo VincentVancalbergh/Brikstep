@@ -14,6 +14,7 @@
 import * as vscode from 'vscode';
 import { WORKFLOWS, WorkflowMenuProvider } from './workflows/menu';
 import { MergeProposalEditorProvider, MERGE_PROPOSAL_VIEW_TYPE } from './workflows/mergeProposalEditor';
+import { initUiState } from './uiState';
 import { AiModelsPanel } from './workflows/aiModelsPanel';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
@@ -24,6 +25,7 @@ import { output, reportError } from './report';
 import type { WorkflowId } from './shared/messages';
 
 export function activate(context: vscode.ExtensionContext): void {
+  initUiState(context);
   const extensionUri = context.extensionUri;
 
   /**
