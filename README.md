@@ -342,6 +342,25 @@ Development of any software is an iterative process. An LLM can take the GDD and
   - Multiple Agents can be added (suggested Qwen2.5-Coder via ollama)
 
 Brikstep will build the game in increments so it is playable and testable from the start.
+
+### Implementation plan
+
+The Development item in the side bar proposes an implementation plan from the design document: `<game>.plan.md`, next to `<game>.gdd.md`. It is written so that a less capable model (the "single low complexity LLM" above), or a person, can build the game one small task at a time.
+
+- **Made by rules, not by an AI:** the plan is built from the design document by fixed rules, so it costs nothing and gives the same result every time.
+- **Guidelines first:** the plan starts with "How to work on this plan": one task at a time, read before writing, test first and never weaken a test, keep changes small, keep the game running, values in data files, assets only through the asset loader, never edit the design document (write questions instead), mark the task done with a note and commit, and report a blocked task instead of struggling.
+- **Project facts:** the engine with its language, test framework and commands (Godot, Unity, Unreal Engine and Three.js are known; another engine gets general advice), filled in further by the builder.
+- **Milestones**, in this order:
+  - Foundation: project, tests, data files and an asset loader that uses Brikstep's generated assets when they exist and code-made placeholders otherwise.
+  - First playable: camera, controls and the core loop in a test room.
+  - Global systems: one task per system.
+  - Entities, levels and UI: one task per item of each tree, parents first; a parent holds what its children share.
+  - Rules and progression: progression and economy, winning, losing and saving, story, and multiplayer preparation when the model is not Singleplayer (each only when the design document says something about it).
+  - Finish: using the generated assets, a full playthrough (bugs found become new tasks), and a build.
+- **Tasks:** each has an ID, a Status (`to do`, `done` or `blocked`), what it depends on, a goal, the parts of the design document to read, numbered steps with the values that matter (such as the mechanics an entity inherits) and "Done when" checks.
+- **Proposing again:** after the design document changed, the plan can be proposed again. Tasks are matched by their ID, so each task's status and notes, the filled-in project facts, tasks added under "Added tasks", and the Questions and Notes sections are kept.
+- **Task prompts:** *Copy the prompt for the next task* puts a ready prompt on the clipboard for the first task that is to do and whose dependencies are done: the guidelines, the project facts, the task, and the parts of the design document it needs (an entity with the entities it inherits from), so the model needs nothing else. Any other task can be picked too.
+- **Skills:** the brikstep-workflows skill (see Skills for AI assistants) tells an assistant how to work on the plan and keep its layout.
 It will create procedurally generated placeholder assets to be used if actual assets are not available. As the asset pipelines are run, the game will prefer the outputs of these at runtime.
 
 The current state of the game will be stored in the Design Document.

@@ -8,6 +8,7 @@
  *   - workflows/gameDesignEditor.ts  the Game Design tab (an editor for `*.gdd.md` files)
  *   - workflows/conceptArtPanel.ts   the Concept art tab
  *   - workflows/texturingPanel.ts    the Texturing tab
+ *   - workflows/development.ts       the Development menu (the implementation plan)
  *   - workflows/webviewHtml.ts       the "planned" page for workflows that are not built yet
  */
 
@@ -15,6 +16,7 @@ import * as vscode from 'vscode';
 import { WORKFLOWS, WorkflowMenuProvider } from './workflows/menu';
 import { MergeProposalEditorProvider, MERGE_PROPOSAL_VIEW_TYPE } from './workflows/mergeProposalEditor';
 import { initUiState } from './uiState';
+import { showDevelopmentMenu } from './workflows/development';
 import { AiModelsPanel } from './workflows/aiModelsPanel';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
@@ -66,6 +68,8 @@ export function activate(context: vscode.ExtensionContext): void {
         return ConceptArtPanel.show(extensionUri);
       case 'texturing':
         return TexturingPanel.show(extensionUri);
+      case 'development':
+        return showDevelopmentMenu();
     }
     const workflow = WORKFLOWS.find(w => w.id === id);
     if (!workflow) { throw new Error(`Unknown workflow ${id}`); }

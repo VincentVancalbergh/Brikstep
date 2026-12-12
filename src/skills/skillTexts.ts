@@ -22,6 +22,7 @@ import { OPERATION_LABELS } from '../ai/operations';
 import { IMAGE_OPERATION_LABELS, IMAGE_STEP_IO } from '../ai/imageOperations';
 import { INPUT_TITLES } from '../ai/customWorkflow';
 import { IMPORT_NOTES_HEADING } from '../gdd/importPrompt';
+import { PLAN_GUIDELINES } from '../plan/implementationPlan';
 
 /** One file of a skill, relative to the skills folder: "brikstep-design-document/SKILL.md". */
 export interface SkillFile {
@@ -191,7 +192,7 @@ function workflowsSkill(): string {
   }).join('\n');
 
   return header('brikstep-workflows',
-    "Help with the Brikstep workflows of a game project: the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
+    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
 # Helping with the Brikstep workflows
 
 Brikstep is a VS Code extension that takes a game from a design document to assets. The design document (\`*.gdd.md\`) is the centre of everything; its format is described in the **brikstep-design-document** skill, which you must follow for every edit of a \`.gdd.md\` file. Brikstep itself runs the AI models and ComfyUI; your part is the text the user reviews and steers.
@@ -242,6 +243,14 @@ Per entity, the design document keeps the pipeline's results under \`#### Concep
 - **Concept images** and **T-poses** list files Brikstep generated. Only tick or untick them (\`[x]\` / \`[ ]\`) when the user asks; never add, invent or edit image paths. A path with spaces is written as \`![label](<path with spaces.png>)\`.
 - **Crop** is the rectangle around the figure in the chosen concept image (x, y, width, height in whole pixels); the T-pose step starts from it.
 - A good prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
+
+## Implementation plan (building the game)
+
+Brikstep's Development menu proposes \`<game>.plan.md\` next to the design document: the game split into small tasks, in milestones (foundation, first playable, systems, entities, levels, UI, rules, finish), each with an ID, a Status (\`to do\`, \`done\` or \`blocked\`), \`Depends on\`, steps and "Done when" checks. When you build the game from it, follow its "How to work on this plan" section exactly. In short:
+
+${PLAN_GUIDELINES.map(g => `- ${g}`).join('\n')}
+
+Keep the plan's layout: Brikstep reads the \`- **ID:**\`, \`- **Status:**\`, \`- **Depends on:**\` and \`- **Notes:**\` lines, the "Project facts", and the "Added tasks", "Questions" and "Notes" sections, and keeps them when it proposes the plan again. Add new tasks (such as bugs found) under "## Added tasks", with their own ID and Status.
 
 ## Merge proposals (GDD Import)
 
