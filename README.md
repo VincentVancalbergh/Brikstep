@@ -232,6 +232,32 @@ Similar UI to the concept art pipeline
 1. **T-pose to 3D model:** multiple 3D models are generated from the T-pose (suggested Trellis.2).
 2. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art.
 
+## Texturing
+
+The Texturing workflow gives a 3D model new textures painted from a reference picture. It works on any model: one made by the 3D pipeline, an earlier texturing result (to texture it again), or any model file in the project.
+
+1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder.
+2. **Options:** each option is one run of the workflow with a new seed. Brikstep uploads the model and the picture to ComfyUI and saves every result as `assets/<entity id>/textured-<time>-<seed>.glb` (`assets/textured/` without an entity).
+3. **Results:** the textured models are listed in the tab, where each can be opened in the computer's 3D viewer, shown in its folder, or textured again.
+
+Texturing always uses a custom ComfyUI workflow (see below): Brikstep has none built in, since good texturing workflows (such as ComfyUI's UltraTex template) depend on models the user downloads. The workflow needs a Load 3D node titled "Brikstep mesh", a Load Image node titled "Brikstep image", and a Save GLB node at its end.
+
+## Custom ComfyUI workflows
+
+Every ComfyUI step (concept art, T-pose, texturing) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
+
+1. **Start:** in the AI models section, *Save it as a starting point…* saves a step's built-in workflow (with Brikstep's markers in place) as a file to drag into ComfyUI. A ComfyUI template works as well.
+2. **Mark the inputs:** Brikstep fills in the step's inputs before each run. In a text box, `{{prompt}}` is replaced by the entity's prompt. A node renamed (right-click, Title) to one of these is filled by Brikstep:
+   - "Brikstep prompt": a text node gets the prompt,
+   - "Brikstep image": a Load Image node gets the input picture,
+   - "Brikstep mesh": a Load 3D node gets the 3D model,
+   - "Brikstep crop": an Image Crop node gets the rectangle drawn around the figure (T-pose only; without it the whole concept image is used).
+   Every `seed` and `noise_seed` gets a new random number, so each run gives a new option.
+3. **Export:** the workflow is saved with ComfyUI's *Workflow > Export (API)* (the normal Save writes a different format, which Brikstep recognises and explains). The file is best kept in the project, for example in a `comfyui/` folder, so it is tracked by Git.
+4. **Choose it:** *Use a custom workflow…* in the AI models section picks the file for a step; it is stored as a path relative to the project in `brikstep.imageOperations`. Brikstep checks the file when it is chosen and before every run, and shows what is missing (for example a node that still needs its title). *Use the built-in workflow* goes back.
+
+Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for texturing. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
+
 ## Rigging
 
 Rigging is done by [Rigstep](https://github.com/VincentVancalbergh/Rigstep), a separate app made by the same author: a rigging tool for gamers, built with Godot, with game-editor controls. It works on its own as well, so people who do not use Brikstep can rig their models with it too. Rigstep's README describes the tool in full.
@@ -307,7 +333,6 @@ Brikstep will highly recommend publishing the repository to a remote one (Github
 Ideas that are not planned yet, kept so they are not forgotten.
 
 - **Several models per task:** allow assigning multiple LLMs to one task, so batch processing can distribute the workload over them (for example two Ollama machines, or a local model and a hosted one, each handling part of the selected entities).
-- **Custom ComfyUI workflows:** each image step's workflow is now built into Brikstep for one model family (FLUX schnell for concept art, Qwen-Image-Edit for the T-pose), so a different kind of model cannot be used by picking its file. Instead, the user builds and tests a workflow in ComfyUI, saves it with ComfyUI's Export (API) into the project, and picks it for the step in the AI models section. Brikstep fills in the prompt, seed and input image through markers in the workflow (for example `{{prompt}}` in the prompt text), and collects the saved images as it does now.
 
 ## Status
 

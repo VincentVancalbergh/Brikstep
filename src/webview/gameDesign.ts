@@ -130,7 +130,7 @@ form.append(
     h('button', { class: 'link', text: 'Browse models', title: "Open Ollama's model library website",
       on: { click: () => send({ type: 'browseOllamaModels' }) } })),
   h('h3', { text: 'Image models' }),
-  h('div', { class: 'hint', text: 'Steps that create images run in ComfyUI. Each uses one model file from a ComfyUI models folder.' }),
+  h('div', { class: 'hint', text: 'Steps that create images and 3D models run in ComfyUI, with the workflow that comes with Brikstep or one you made in ComfyUI.' }),
   imageRows, imageNote,
   h('div', { class: 'toolbar' },
     startComfyWrapper,
@@ -413,18 +413,40 @@ function renderAi(ai: AiState): void {
     // ComfyUI is the only place image steps can run, so the provider is shown but cannot be changed.
     const provider = h('select', { attrs: { 'aria-label': 'Provider', disabled: '' } },
       ...Object.entries(ai.imageProviderLabels).map(([value, label]) => h('option', { text: label, attrs: { value } })));
+    const label = h('span', { text: ai.imageOperationLabels[operation] ?? operation });
+    const info = ai.imageWorkflows[operation] ?? { builtIn: true };
+    const link = (text: string, title: string, message: GameDesignFromWebview) =>
+      h('button', { class: 'link', text, title, on: { click: () => send(message) } });
+    const chooseLink = link(info.path ? 'Choose another workflow…' : 'Use a custom workflow…',
+      'Choose a workflow you made in ComfyUI and saved with Workflow > Export (API). Brikstep fills in its marked inputs before each run.',
+      { type: 'chooseImageWorkflow', operation });
+
+    if (info.path || !info.builtIn) {
+      // A custom workflow chooses its own models, so there is no model dropdown.
+      const name = h('span', { class: 'workflow-name', text: info.path ? `Custom workflow: ${info.path}` : 'No workflow chosen' });
+      const hint = info.problem ? h('div', { class: 'hint error-text', text: info.problem })
+        : !info.path ? h('div', { class: 'hint error-text', text: 'Brikstep has no built-in workflow for this step: make one in ComfyUI, export it with Workflow > Export (API), and choose it here.' })
+        : h('div', { class: 'hint', text: 'Its models are the ones chosen inside the workflow.' });
+      return h('div', {},
+        h('div', { class: 'ai-row' }, label, provider, name),
+        hint,
+        h('div', { class: 'hint' }, chooseLink, ' ',
+          info.path && info.builtIn ? link('Use the built-in workflow', 'Go back to the workflow that comes with Brikstep', { type: 'useBuiltInWorkflow', operation }) : null));
+    }
+
     const installed = ai.imageModels[operation] ?? [];
     const chosen = ai.imageOperations[operation].model;
     const model = choiceList(installed.map(file => ({ value: file, label: file })), chosen, ai.comfyReachable ? 'not installed in ComfyUI' : 'ComfyUI not reachable');
     model.addEventListener('change', () => { send({ type: 'setImageOperation', operation, model: model.value }); });
     const missing = ai.comfyReachable && !installed.includes(chosen);
     return h('div', {},
-      h('div', { class: 'ai-row' }, h('span', { text: ai.imageOperationLabels[operation] ?? operation }), provider, model),
+      h('div', { class: 'ai-row' }, label, provider, model),
       h('div', { class: missing ? 'hint error-text' : 'hint' },
         missing ? `Not installed in ComfyUI. Needs ${ai.imageModelHints[operation]}.` : `Needs ${ai.imageModelHints[operation]}.`,
         ' ',
-        h('button', { class: 'link', text: 'Open folder', title: 'Open the folder where ComfyUI looks for this model; add new model files there',
-          on: { click: () => send({ type: 'openComfyModelFolder', operation }) } })));
+        link('Open folder', 'Open the folder where ComfyUI looks for this model; add new model files there', { type: 'openComfyModelFolder', operation })),
+      h('div', { class: 'hint' }, 'Built-in workflow. ', chooseLink, ' ',
+        link('Save it as a starting point…', 'Save this built-in workflow as a file you can open in ComfyUI, change, and export again as your own', { type: 'saveStarterWorkflow', operation })));
   }));
   startComfyButton.disabled = !ai.comfyIsLocal;
   startComfyWrapper.title = ai.comfyIsLocal

@@ -22,6 +22,7 @@ import { reportError } from '../report';
 import { importDesignDocument } from './importDocument';
 import { openOllamaApp, openOllamaLibrary } from './ollamaApp';
 import { openComfyUi, openComfyModelFolder, startComfyUi } from './comfyApp';
+import { chooseImageWorkflow, useBuiltInWorkflow, saveStarterWorkflow } from './imageSteps';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -167,6 +168,18 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
       case 'openComfyModelFolder':
         await openComfyModelFolder(message.operation);
+        break;
+      case 'chooseImageWorkflow':
+        await chooseImageWorkflow(message.operation);
+        await sendState();
+        break;
+      case 'useBuiltInWorkflow':
+        await useBuiltInWorkflow(message.operation);
+        await sendState();
+        break;
+      case 'saveStarterWorkflow':
+        await saveStarterWorkflow(message.operation);
+        await sendState();
         break;
       case 'setImageOperation':
         await saveImageOperation(message.operation, message.model);

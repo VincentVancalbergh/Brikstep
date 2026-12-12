@@ -27,7 +27,9 @@ export async function openComfyUi(): Promise<void> {
  */
 export async function openComfyModelFolder(operation: string): Promise<void> {
   if (!IMAGE_OPERATION_NAMES.includes(operation as ImageOperationName)) { throw new Error(`Unknown image operation: ${operation}`); }
-  const { folder } = IMAGE_MODEL_KIND[operation as ImageOperationName];
+  const kind = IMAGE_MODEL_KIND[operation as ImageOperationName];
+  if (!kind) { return; }   // a step without a built-in workflow has no model folder of its own
+  const { folder } = kind;
   const host = comfyuiHost();
   if (!isLocalHost(host)) {
     void vscode.window.showInformationMessage(`ComfyUI runs on another computer (${host}), so its models/${folder} folder is on that computer.`);

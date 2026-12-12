@@ -6,6 +6,7 @@
  *   - workflows/menu.ts              the side bar menu listing the workflows
  *   - workflows/gameDesignEditor.ts  the Game Design tab (an editor for `*.gdd.md` files)
  *   - workflows/conceptArtPanel.ts   the Concept art tab
+ *   - workflows/texturingPanel.ts    the Texturing tab
  *   - workflows/webviewHtml.ts       the "planned" page for workflows that are not built yet
  */
 
@@ -13,6 +14,7 @@ import * as vscode from 'vscode';
 import { WORKFLOWS, WorkflowMenuProvider } from './workflows/menu';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
+import { TexturingPanel } from './workflows/texturingPanel';
 import { plannedHtml } from './workflows/webviewHtml';
 import { GAME_DESIGN_VIEW_TYPE, chooseDesignDocument, createDesignDocument, openInGameDesign } from './gddFile';
 import { output, reportError } from './report';
@@ -52,6 +54,8 @@ export function activate(context: vscode.ExtensionContext): void {
         return vscode.commands.executeCommand('brikstep.openGameDesign');
       case 'conceptArt':
         return ConceptArtPanel.show(extensionUri);
+      case 'texturing':
+        return TexturingPanel.show(extensionUri);
     }
     const workflow = WORKFLOWS.find(w => w.id === id);
     if (!workflow) { throw new Error(`Unknown workflow ${id}`); }

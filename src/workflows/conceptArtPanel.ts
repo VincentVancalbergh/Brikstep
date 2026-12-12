@@ -4,6 +4,7 @@
  * The user selects entities and runs one step for all of them at once ("bulk"):
  *   1. prompts       - a text model (Ollama) writes image prompts from the entity descriptions,
  *   2. concept images - FLUX in ComfyUI draws concept art from the chosen prompts,
+ *                       (each ComfyUI step can use the user's own workflow instead, see imageSteps.ts)
  *   3. crop          - done by hand in the tab: pick an image and draw a rectangle around the figure,
  *   4. T-poses       - Qwen-Image-Edit in ComfyUI redraws the cropped figure as a T-pose.
  *
@@ -27,9 +28,10 @@ import {
 import { runBulk } from '../pipeline/bulk';
 import { createBackend, unloadOllamaModels, checkProvider, Backend } from '../ai/operations';
 import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow } from '../ai/comfyui';
+import { ComfyFileRef } from '../ai/customWorkflow';
+import { PreparedStep, prepareStep, runStep } from './imageSteps';
 import { ComfyError, errorMessage } from '../errors';
-import { comfyuiHost, ollamaHost, operationSettings, imageOperationSettings } from '../settings';
-import { IMAGE_MODEL_KIND, IMAGE_OPERATION_LABELS, ImageOperationName } from '../ai/imageOperations';
+import { comfyuiHost, ollamaHost, operationSettings } from '../settings';
 import { log, reportError } from '../report';
 
 /** How long one T-pose may take. The edit model is large, so the first image can take several minutes. */
@@ -259,16 +261,10 @@ export class ConceptArtPanel {
     if (!await comfy.isAvailable()) {
       throw new ComfyError(`ComfyUI is not reachable at ${comfyuiHost()}. Start ComfyUI, or change the address in the Brikstep settings.`);
     }
-    // Check that the chosen model is installed, so a typo is reported before anything runs.
-    const operation: ImageOperationName = step === 'conceptImages' ? 'generate_concept_art' : 'generate_tpose';
-    const model = imageOperationSettings()[operation].model;
-    const { folder } = IMAGE_MODEL_KIND[operation];
-    const installed = await comfy.listModels(folder);
-    if (!installed.includes(model)) {
-      throw new ComfyError(`The model "${model}" for "${IMAGE_OPERATION_LABELS[operation]}" is not in ComfyUI's models/${folder} folder. Choose another one in the AI models section of the Game Design tab, or add the file to ComfyUI and restart it.`,
-        `Installed in ${folder}: ${installed.join(', ') || '(none)'}`);
-    }
-    return step === 'conceptImages' ? id => this.generateConceptImage(id, comfy, model) : id => this.generateTPose(id, comfy, model);
+    // Check the custom workflow, or that the built-in workflow's model is installed, before anything runs.
+    const prepared = await prepareStep(comfy, step === 'conceptImages' ? 'generate_concept_art' : 'generate_tpose');
+    if (prepared.custom) { log(`Using the custom workflow ${prepared.custom.path}.`); }
+    return step === 'conceptImages' ? id => this.generateConceptImage(id, comfy, prepared) : id => this.generateTPose(id, comfy, prepared);
   }
 
   /** The current version of an entity, read from the document just before it is used. */
@@ -285,17 +281,17 @@ export class ConceptArtPanel {
     await this.change(entityId, e => addChoice(ensureState(e).prompts, prompt));
   }
 
-  private async generateConceptImage(entityId: string, comfy: ComfyClient, model: string): Promise<void> {
+  private async generateConceptImage(entityId: string, comfy: ComfyClient, step: PreparedStep): Promise<void> {
     const { entity } = this.currentEntity(entityId);
     const prompt = chosenValue(entity.conceptArt?.prompts);
     if (!prompt) { throw new Error(`${entity.name} has no chosen prompt.`); }
     const seed = randomSeed();
-    const promptId = await comfy.queue(buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept', model));
-    const path = await this.saveImage(comfy, promptId, entityId, `concept-${Date.now()}-${seed}.png`);
+    const result = await runStep(comfy, step, { prompt }, seed, () => buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept', step.model));
+    const path = await this.saveResult(comfy, result, entityId, `concept-${Date.now()}-${seed}`);
     await this.change(entityId, e => addChoice(ensureState(e).conceptImages, path));
   }
 
-  private async generateTPose(entityId: string, comfy: ComfyClient, model: string): Promise<void> {
+  private async generateTPose(entityId: string, comfy: ComfyClient, step: PreparedStep): Promise<void> {
     const { entity } = this.currentEntity(entityId);
     const concept = chosenValue(entity.conceptArt?.conceptImages);
     const crop = entity.conceptArt?.crop;
@@ -304,16 +300,19 @@ export class ConceptArtPanel {
     const data = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.folder(), concept));
     const uploaded = await comfy.uploadImage(Buffer.from(data), `brikstep-${entityId}-concept.png`);
     const seed = randomSeed();
-    const promptId = await comfy.queue(buildTPoseWorkflow(uploaded, crop, seed, 'brikstep-tpose', model));
-    const path = await this.saveImage(comfy, promptId, entityId, `tpose-${Date.now()}-${seed}.png`, TPOSE_TIMEOUT_MS);
+    // A custom workflow also gets the chosen prompt, for workflows that use the description.
+    const values = { image: uploaded, crop, prompt: chosenValue(entity.conceptArt?.prompts) };
+    const result = await runStep(comfy, step, values, seed, () => buildTPoseWorkflow(uploaded, crop, seed, 'brikstep-tpose', step.model), TPOSE_TIMEOUT_MS);
+    const path = await this.saveResult(comfy, result, entityId, `tpose-${Date.now()}-${seed}`);
     await this.change(entityId, e => addChoice(ensureState(e).tPoses, path));
   }
 
-  /** Waits for ComfyUI's result, saves it in assets/<entity id>/ and returns that relative path. */
-  private async saveImage(comfy: ComfyClient, promptId: string, entityId: string, fileName: string, timeoutMs?: number): Promise<string> {
-    const [image] = await comfy.waitForImages(promptId, timeoutMs);
-    const data = await comfy.download(image);
-    const relative = `assets/${entityId}/${fileName}`;
+  /** Downloads ComfyUI's result, saves it in assets/<entity id>/ and returns that relative path. */
+  private async saveResult(comfy: ComfyClient, result: ComfyFileRef, entityId: string, baseName: string): Promise<string> {
+    const data = await comfy.download(result);
+    // Keep the file type the workflow saved (a custom workflow may save JPEG or WebP).
+    const extension = /\.[a-z0-9]+$/i.exec(result.filename)?.[0].toLowerCase() ?? '.png';
+    const relative = `assets/${entityId}/${baseName}${extension}`;
     // workspace.fs.writeFile creates the missing folders as well.
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(this.folder(), relative), data);
     return relative;

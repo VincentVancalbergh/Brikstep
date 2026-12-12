@@ -13,6 +13,7 @@ import {
   ImageOperationName, ImageOperationSettings, imageWithDefaults,
 } from './ai/imageOperations';
 import { ComfyClient } from './ai/comfyui';
+import { workflowProblem } from './workflowFiles';
 import { isLocalHost } from './ai/comfyStart';
 import { CLAUDE_MODEL_ALIASES, ClaudeModelInfo, checkClaudeModels } from './ai/claudeCode';
 import type { AiState } from './shared/messages';
@@ -82,8 +83,20 @@ export async function saveImageOperation(operation: string, model: string): Prom
     throw new Error(`Unknown image operation: ${operation}`);
   }
   const operations = imageOperationSettings();
-  operations[operation as ImageOperationName] = { provider: 'comfyui', model: model.trim() };
+  operations[operation as ImageOperationName] = { ...operations[operation as ImageOperationName], provider: 'comfyui', model: model.trim() };
   await config().update('imageOperations', imageWithDefaults(operations), settingsTarget());
+}
+
+/**
+ * Sets the custom ComfyUI workflow of an image step (a stored path, see workflowFiles.ts), or goes
+ * back to the built-in workflow when `workflow` is undefined. Saved like saveOperation.
+ */
+export async function saveImageWorkflow(operation: ImageOperationName, workflow: string | undefined): Promise<void> {
+  const operations = imageOperationSettings();
+  const setting = { ...operations[operation] };
+  if (workflow) { setting.workflow = workflow; } else { delete setting.workflow; }
+  operations[operation] = setting;
+  await config().update('imageOperations', operations, settingsTarget());
 }
 
 /** Where AI model choices are saved: the open project if there is one, otherwise the user's settings. */
@@ -129,14 +142,20 @@ export async function aiState(): Promise<AiState> {
     claudeModels(operations),
     listOllamaModels(ollamaHost()),
     comfy.isAvailable(),
-    ...IMAGE_OPERATION_NAMES.map(op => comfy.listModels(IMAGE_MODEL_KIND[op].folder)),
+    ...IMAGE_OPERATION_NAMES.map(op => IMAGE_MODEL_KIND[op] ? comfy.listModels(IMAGE_MODEL_KIND[op]!.folder) : Promise.resolve([])),
   ]);
+  const images = imageOperationSettings();
+  // Check every chosen custom workflow file, so a problem shows next to its step.
+  const problems = await Promise.all(IMAGE_OPERATION_NAMES.map(op => images[op].workflow ? workflowProblem(op, images[op].workflow!) : Promise.resolve(undefined)));
   return {
-    imageOperations: imageOperationSettings(),
+    imageOperations: images,
+    imageWorkflows: Object.fromEntries(IMAGE_OPERATION_NAMES.map((op, i) => [op, {
+      path: images[op].workflow, problem: problems[i], builtIn: !!IMAGE_MODEL_KIND[op],
+    }])),
     imageOperationLabels: IMAGE_OPERATION_LABELS,
     imageProviderLabels: IMAGE_PROVIDER_LABELS,
     imageModels: Object.fromEntries(IMAGE_OPERATION_NAMES.map((op, i) => [op, imageModelLists[i]])),
-    imageModelHints: Object.fromEntries(IMAGE_OPERATION_NAMES.map(op => [op, `${IMAGE_MODEL_KIND[op].kind} from ComfyUI's models/${IMAGE_MODEL_KIND[op].folder} folder`])),
+    imageModelHints: Object.fromEntries(IMAGE_OPERATION_NAMES.map(op => [op, IMAGE_MODEL_KIND[op] ? `${IMAGE_MODEL_KIND[op]!.kind} from ComfyUI's models/${IMAGE_MODEL_KIND[op]!.folder} folder` : ''])),
     comfyuiHost: comfyuiHost(),
     comfyReachable,
     comfyIsLocal: isLocalHost(comfyuiHost()),

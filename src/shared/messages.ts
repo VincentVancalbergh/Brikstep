@@ -40,6 +40,11 @@ export interface AiState {
   imageProviderLabels: Record<string, string>;
   /** For each image operation, the model files installed in its ComfyUI folder. */
   imageModels: Record<string, string[]>;
+  /**
+   * For each image operation: the custom workflow file chosen for it (if any), what is wrong with
+   * that file (if anything), and whether Brikstep has a built-in workflow for it.
+   */
+  imageWorkflows: Record<string, { path?: string; problem?: string; builtIn: boolean }>;
   /** For each image operation, what kind of model it needs and where ComfyUI keeps it. */
   imageModelHints: Record<string, string>;
   comfyuiHost: string;
@@ -50,7 +55,7 @@ export interface AiState {
 
 /** The workflows listed in the side bar (see the README's User interface section). */
 export type WorkflowId =
-  | 'gameDesign' | 'conceptArt' | 'entities3d' | 'rigging' | 'entities2d'
+  | 'gameDesign' | 'conceptArt' | 'entities3d' | 'texturing' | 'rigging' | 'entities2d'
   | 'levels' | 'music' | 'soundEffects' | 'development';
 
 // ---------------------------------------------------------------------------------------------
@@ -97,6 +102,12 @@ export type GameDesignFromWebview =
   | { type: 'setOperation'; operation: string; provider: string; model: string }
   /** Choose the ComfyUI model of an image operation. */
   | { type: 'setImageOperation'; operation: string; model: string }
+  /** Choose a custom ComfyUI workflow file for an image operation (opens a file dialog). */
+  | { type: 'chooseImageWorkflow'; operation: string }
+  /** Go back to the built-in workflow of an image operation. */
+  | { type: 'useBuiltInWorkflow'; operation: string }
+  /** Save the built-in workflow, with Brikstep's markers, as a starting point for a custom one. */
+  | { type: 'saveStarterWorkflow'; operation: string }
   | { type: 'refreshModels' }
   /** Start Ollama's app, to download more models. */
   | { type: 'openOllama' }
@@ -152,3 +163,47 @@ export type ConceptFromWebview =
   | { type: 'setCrop'; entityId: string; crop: CropArea }
   | { type: 'editPrompt'; entityId: string; index: number; value: string }
   | { type: 'openGameDesign' };
+
+// ----- Texturing tab -----
+
+/** A file the Texturing tab offers: a 3D model, a reference image, or a result. */
+export interface TexturingFile {
+  /** The path Brikstep uses: relative to the design document's folder, or a full path. */
+  path: string;
+  /** What the list shows. */
+  label: string;
+  /** A webview address, for pictures shown in the tab. */
+  uri?: string;
+}
+
+export type TexturingToWebview =
+  | {
+      type: 'state';
+      documentName: string | null;
+      entities: { id: string; name: string }[];
+      /** The chosen entity, or '' for none (results then go to assets/textured). */
+      entityId: string;
+      meshes: TexturingFile[];
+      images: TexturingFile[];
+      mesh: string;
+      image: string;
+      imageUri?: string;
+      results: TexturingFile[];
+      /** The custom workflow of the texturing step, and what is wrong with it. */
+      workflow: { path?: string; problem?: string };
+      running: boolean;
+    }
+  | { type: 'status'; status: Status | null };
+
+export type TexturingFromWebview =
+  | { type: 'ready' }
+  | { type: 'chooseDocument' }
+  | { type: 'chooseWorkflow' }
+  | { type: 'selectEntity'; entityId: string }
+  | { type: 'selectMesh'; path: string }
+  | { type: 'chooseMeshFile' }
+  | { type: 'selectImage'; path: string }
+  | { type: 'chooseImageFile' }
+  | { type: 'run'; count: number }
+  | { type: 'openFile'; path: string }
+  | { type: 'revealFile'; path: string };

@@ -27,6 +27,8 @@ export const WORKFLOWS: Workflow[] = [
     description: 'From an entity description to concept art and a T-pose reference.' },
   { id: 'entities3d', label: '3D Entities', icon: 'symbol-namespace', built: false,
     description: 'From the T-pose reference to a 3D model (suggested Trellis.2), choosing between generated models.' },
+  { id: 'texturing', label: 'Texturing', icon: 'symbol-color', built: true,
+    description: 'Gives a 3D model new textures painted from a reference picture, with a workflow you made in ComfyUI.' },
   { id: 'rigging', label: 'Rigging', icon: 'person', built: false,
     description: 'Opens a finished 3D model in Rigstep, the separate rigging app, to fit a skeleton and skin weights; the rigged model is stored in the design document.' },
   { id: 'entities2d', label: '2D Entities', icon: 'file-media', built: false,
