@@ -76,6 +76,7 @@ In the Brikstep Side bar the user can open the following workflows:
 - Concept art (see Description-to-concept-art pipeline)
 - 3D Entities (see Concept-art-to-3D-model pipeline)
 - Texturing (see Texturing)
+- 3D to cloth (see 3D to cloth)
 - Rigging (see Rigging; done in the separate Rigstep app)
 - 2D Entities (see Concept-art-to-2D pipeline)
 - Level(area)s (see Concept-art-to-level(-area) pipeline)
@@ -207,7 +208,7 @@ The Game Design UI provides the core definition of the game. It opens in the cen
     - **Name:** a short name for the file. When a file is chosen for a row without a name, the row gets the file's name.
     - **Type:** what the file is. The drop-down suggests the types the generation workflows use, and any other word works too:
       - every item: Prompt, Concept, Cropped Concept;
-      - 3D, Composite 3D and Cloth entities: T-Pose, Very High-Poly Model, High-Poly Model, Low-Poly Model, Texture, Normal Map;
+      - 3D, Composite 3D and Cloth entities: T-Pose, Very High-Poly Model, High-Poly Model, Low-Poly Model, Texture, Normal Map, and for Cloth also Cloth Mesh (made by the 3D to cloth tab);
       - 2D entities (the 2D sprite, vector and skeletal sprite types): Base Sprite, End Sprite, Sprite Sheet;
       - entities without a type, and grouping entities (None): both the 3D and the 2D types;
       - levels: Level File, Material, Music;
@@ -291,11 +292,26 @@ Similar UI to the concept art pipeline
 
 The Texturing workflow gives a 3D model new textures painted from a reference picture. It works on any model: one made by the 3D pipeline, an earlier texturing result (to texture it again), or any model file in the project.
 
-1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder. Files linked in the entity's Files list are offered too: its Low-Poly, High-Poly and Very High-Poly Models first in the model list (the first one is picked by default), and its T-Pose, Cropped Concept and Concept files as pictures (used by default when the entity has no chosen T-pose or concept image).
+1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder. Files linked in the entity's Files list are offered too: its Cloth Mesh, Low-Poly, High-Poly and Very High-Poly Models first in the model list (the first one is picked by default), and its T-Pose, Cropped Concept and Concept files as pictures (used by default when the entity has no chosen T-pose or concept image).
 2. **Options:** each option is one run of the workflow with a new seed. Brikstep uploads the model and the picture to ComfyUI and saves every result as `assets/<entity id>/textured-<time>-<seed>.glb` (`assets/textured/` without an entity).
 3. **Results:** the textured models are listed in the tab, where each can be opened in the computer's 3D viewer, shown in its folder, or textured again.
 
 Texturing always uses a custom ComfyUI workflow (see below): Brikstep has none built in, since good texturing workflows (such as ComfyUI's UltraTex template) depend on models the user downloads. The workflow needs a Load 3D node titled "Brikstep mesh", a Load Image node titled "Brikstep image", and a Save GLB node at its end.
+
+## 3D to cloth
+
+The 3D to cloth workflow turns a generated 3D model of a piece of cloth into a single-layer mesh for cloth physics (an entity of type Cloth). Image-to-3D models such as Trellis make closed models with an outside and an inside surface, which cloth simulation cannot use; this workflow keeps one side and gives it even faces. It uses Blender (free, blender.org), run without its window, through a script that comes with Brikstep (`media/blender/cloth.py`). Brikstep uses the newest Blender in the usual places, or the program set in the `brikstep.blenderPath` setting (the tab has a button to choose it).
+
+1. **What to convert:** the user picks an entity (Cloth entities come first in the list, then the other 3D types) and the model to convert: the Low-, High- and Very High-Poly Models in its Files list first, then the models in its assets folder, or any model file.
+2. **Body:** optionally, a model of the body the cloth hangs on: by default the first model of the entity the cloth is a part of (see the Entities list), or else of its parent. The body is only used to tell the outside from the inside and to find where to pin; it is not in the result.
+3. **Options:**
+   - **Keep:** which side stays: *Outside* (pointing away from the body, or from the model's vertical centre line without one: skirts, dresses, coats), *Back* (capes and cloaks) or *Front* (flags, banners, aprons).
+   - **Pin:** which vertices stay attached: *where it touches the body* (the vertices closest to the body, such as a cape's shoulders or a skirt's waistband; the default when there is a body), the *top edge* (the default without a body, and the right choice when the cloth does not touch the body model), or none.
+   - **Faces:** about how many faces the result gets (2000 by default).
+4. **The steps in Blender:** a voxel remesh makes the model one clean closed surface; the faces of the side that is not kept are deleted, with the rim and small loose bits; QuadriFlow gives the remaining sheet evenly sized quads (Blender's decimate is used when QuadriFlow refuses a mesh); the pinned vertices are marked; the UVs are unwrapped so the Texturing tab can paint it; the material is two-sided.
+5. **Results:** each result is saved as `assets/<entity id>/cloth-<time>.glb` (`assets/cloth/` without an entity), with the pinned vertices white in its vertex colours (black is free), and a `.blend` next to it with a "pin" vertex group. The results are listed in the tab, where each can be opened in the computer's 3D viewer, shown in its folder, or linked to the entity: it is then added to the entity's Files list as its Cloth Mesh, which the Texturing tab offers first and the implementation plan uses.
+
+It works best on capes, skirts, dresses, banners and loose clothing. Sleeves, trouser legs and deep folds can lose faces, since their inside faces the body from every side.
 
 ## Custom ComfyUI workflows
 

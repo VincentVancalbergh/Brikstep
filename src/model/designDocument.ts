@@ -108,6 +108,8 @@ export const FILE_TYPES = {
   entity2d: ['Base Sprite', 'End Sprite', 'Sprite Sheet'],
   level: ['Level File', 'Material', 'Music'],
   ui: ['Game-Ready Art'],
+  /** The single-layer mesh the "3D to cloth" workflow makes from a Cloth entity's model. */
+  cloth: ['Cloth Mesh'],
 } as const;
 
 /**
@@ -117,6 +119,7 @@ export const FILE_TYPES = {
 export function fileTypesFor(tree: 'ui' | 'levels' | 'entities', visualType?: string): string[] {
   const own: readonly string[][] = tree === 'ui' ? [[...FILE_TYPES.ui]]
     : tree === 'levels' ? [[...FILE_TYPES.level]]
+    : visualType === 'Cloth' ? [[...FILE_TYPES.entity3d], [...FILE_TYPES.cloth]]
     : isMeshType(visualType) ? [[...FILE_TYPES.entity3d]]
     : visualType && visualType !== NO_VISUAL ? [[...FILE_TYPES.entity2d]]
     : [[...FILE_TYPES.entity3d], [...FILE_TYPES.entity2d]];

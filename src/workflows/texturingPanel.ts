@@ -27,7 +27,7 @@ import { log, reportError } from '../report';
 /** Linked file types (the entity's Files list) offered as reference pictures, best first. */
 const LINKED_PICTURES = ['T-Pose', 'Cropped Concept', 'Concept'];
 /** Linked file types offered as models to texture, in the order one is picked by default. */
-const LINKED_MODELS = ['Low-Poly Model', 'High-Poly Model', 'Very High-Poly Model'];
+const LINKED_MODELS = ['Cloth Mesh', 'Low-Poly Model', 'High-Poly Model', 'Very High-Poly Model'];
 
 /** How long one texturing run may take; texturing renders and paints many views, so it can be slow. */
 const TEXTURE_TIMEOUT_MS = 60 * 60 * 1000;

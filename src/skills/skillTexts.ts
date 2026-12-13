@@ -173,7 +173,7 @@ Every character, enemy, item and object.
 A UI element, level or entity can list files made for it (for example concept images or models made before the project used Brikstep) under \`#### Files\`, one bullet each: \`- [name](path) (type)\`, such as \`- [Front view](assets/slime/front.png) (Concept)\`.
 
 - The path is relative to the design document's folder, with forward slashes (\`../art/logo.png\` is fine); only a file on another drive gets a full path. A path with spaces or brackets is wrapped in \`<...>\`: \`[Old model](<art/old slime.blend>)\`.
-- The type is free words, usually one the generation workflows use: ${FILE_TYPES.all.join(', ')} for every item; ${FILE_TYPES.entity3d.join(', ')} for 3D, Composite 3D and Cloth entities; ${FILE_TYPES.entity2d.join(', ')} for 2D entities; ${FILE_TYPES.level.join(', ')} for levels; ${FILE_TYPES.ui.join(', ')} for UI elements. \`(type)\` may be left out.
+- The type is free words, usually one the generation workflows use: ${FILE_TYPES.all.join(', ')} for every item; ${FILE_TYPES.entity3d.join(', ')} for 3D, Composite 3D and Cloth entities, plus ${FILE_TYPES.cloth.join(", ")} for Cloth entities; ${FILE_TYPES.entity2d.join(', ')} for 2D entities; ${FILE_TYPES.level.join(', ')} for levels; ${FILE_TYPES.ui.join(', ')} for UI elements. \`(type)\` may be left out.
 - The name may be empty (\`[]\`); \`[\` and \`]\` inside it are written \`\\[\` and \`\\]\`.
 - When the user asks to link existing files, check that each file exists before listing it.
 
@@ -204,7 +204,7 @@ function workflowsSkill(): string {
   }).join('\n');
 
   return header('brikstep-workflows',
-    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
+    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results, cloth meshes and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
 # Helping with the Brikstep workflows
 
 Brikstep is a VS Code extension that takes a game from a design document to assets. The design document (\`*.gdd.md\`) is the centre of everything; its format is described in the **brikstep-design-document** skill, which you must follow for every edit of a \`.gdd.md\` file. Brikstep itself runs the AI models and ComfyUI; your part is the text the user reviews and steers.
@@ -221,7 +221,7 @@ ${checkCommand('brikstep-workflows', 'path/to/game.import-2026-01-01-1200.merge.
 ## Files of a project
 
 - \`<game>.gdd.md\`: the design document.
-- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`. Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
+- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`, \`cloth-<time>.glb\` and \`.blend\` (single-layer cloth meshes from the 3D to cloth tab). Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
 - \`<game>.import-<date>-<time>.merge.json\`: merge proposals written by GDD Import.
 - \`comfyui/*.json\` (by convention): custom ComfyUI workflows.
 - \`.vscode/settings.json\`: Brikstep's AI model choices.

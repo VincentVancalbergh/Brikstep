@@ -23,6 +23,16 @@ function config(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration('brikstep');
 }
 
+/** The Blender program set by the user, or '' to look in the usual places. */
+export function blenderPath(): string {
+  return (config().get<string>('blenderPath') ?? '').trim();
+}
+
+/** Remembers the Blender program for this computer (a "machine" setting, kept in the user settings). */
+export async function saveBlenderPath(path: string): Promise<void> {
+  await config().update('blenderPath', path, vscode.ConfigurationTarget.Global);
+}
+
 export function ollamaHost(): string {
   return config().get<string>('ollamaHost', 'http://localhost:11434');
 }

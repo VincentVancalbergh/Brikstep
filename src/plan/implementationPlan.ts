@@ -452,6 +452,7 @@ function lookSteps(doc: DesignDocument, entity: Entity, parts: Entity[]): string
       return [
         `Its look: a single-layer mesh (one sheet of faces, no thickness) simulated as cloth, ${loader}.`,
         `Simulate it: ${engine.cloth}.`,
+        'If its Files list has a Cloth Mesh (made by Brikstep\'s 3D to cloth tab), use that: it is already one layer, and its vertex colours mark the vertices to pin in white (black is free).',
       ];
     default:
       return [`Its look: ${entity.visualType ? `a ${entity.visualType} entity` : 'see its type'}, ${loader}.`];

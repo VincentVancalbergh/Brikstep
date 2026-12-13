@@ -88,6 +88,12 @@
           "default": "",
           "scope": "machine",
           "description": "Optional: a command that starts ComfyUI, for installations the Start ComfyUI button cannot work out from the folder. It runs in a terminal named ComfyUI."
+        },
+        "brikstep.blenderPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The Blender program used by the 3D to cloth workflow (for example C:\\Program Files\\Blender Foundation\\Blender 4.3\\blender.exe). Leave empty to use the newest Blender found in the usual places."
         }
       }
     },

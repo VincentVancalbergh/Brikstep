@@ -57,8 +57,58 @@ export interface AiState {
 
 /** The workflows listed in the side bar (see the README's User interface section). */
 export type WorkflowId =
-  | 'aiModels' | 'gameDesign' | 'conceptArt' | 'entities3d' | 'texturing' | 'rigging' | 'entities2d'
+  | 'aiModels' | 'gameDesign' | 'conceptArt' | 'entities3d' | 'texturing' | 'cloth' | 'rigging' | 'entities2d'
   | 'levels' | 'music' | 'soundEffects' | 'development';
+
+// ----- 3D to cloth tab -----
+
+/** A model file the 3D to cloth tab offers or made. */
+export interface ClothFile {
+  /** The path Brikstep uses: relative to the design document's folder, or a full path. */
+  path: string;
+  /** What the list shows. */
+  label: string;
+  /** For a result: true when it is already linked in the entity's Files list. */
+  linked?: boolean;
+}
+
+export type ClothToWebview =
+  | {
+      type: 'state';
+      documentName: string | null;
+      /** The 3D entities (3D, Composite 3D, Cloth); Cloth entities first. */
+      entities: { id: string; name: string; visualType?: string }[];
+      /** The chosen entity, or '' for none (results then go to assets/cloth). */
+      entityId: string;
+      meshes: ClothFile[];
+      mesh: string;
+      /** Models of the body the cloth hangs on (the entity it is a part of), and the chosen one ('' for none). */
+      bodies: ClothFile[];
+      body: string;
+      keep: string;
+      pin: string;
+      faces: number;
+      results: ClothFile[];
+      /** The Blender program that will run, or why none was found. */
+      blender: { path?: string; problem?: string };
+      running: boolean;
+    }
+  | { type: 'status'; status: Status | null };
+
+export type ClothFromWebview =
+  | { type: 'ready' }
+  | { type: 'chooseDocument' }
+  | { type: 'chooseBlender' }
+  | { type: 'selectEntity'; entityId: string }
+  | { type: 'selectMesh'; path: string }
+  | { type: 'chooseMeshFile' }
+  | { type: 'selectBody'; path: string }
+  | { type: 'chooseBodyFile' }
+  | { type: 'setOptions'; keep: string; pin: string; faces: number }
+  | { type: 'run' }
+  | { type: 'link'; path: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'revealFile'; path: string };
 
 // ---------------------------------------------------------------------------------------------
 // Game Design tab

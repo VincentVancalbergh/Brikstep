@@ -32,6 +32,8 @@ export const WORKFLOWS: Workflow[] = [
     description: 'From the T-pose reference to a 3D model (suggested Trellis.2), choosing between generated models.' },
   { id: 'texturing', label: 'Texturing', icon: 'symbol-color', built: true,
     description: 'Gives a 3D model new textures painted from a reference picture, with a workflow you made in ComfyUI.' },
+  { id: 'cloth', label: '3D to cloth', icon: 'layers', built: true,
+    description: 'Turns a generated 3D model of a piece of cloth into a single-layer mesh for cloth physics, with Blender.' },
   { id: 'rigging', label: 'Rigging', icon: 'person', built: false,
     description: 'Opens a finished 3D model in Rigstep, the separate rigging app, to fit a skeleton and skin weights; the rigged model is stored in the design document.' },
   { id: 'entities2d', label: '2D Entities', icon: 'file-media', built: false,
