@@ -234,7 +234,16 @@ function applyState(doc: DesignDocument, presets: string[]): void {
 function fitDetailCards(): void {
   for (const card of document.querySelectorAll<HTMLElement>('.split > .editor-box')) {
     const room = card.parentElement!.getBoundingClientRect().bottom - 8;
-    card.style.maxHeight = `${Math.max(200, Math.min(window.innerHeight - 16, room))}px`;
+    const maxHeight = `${Math.round(Math.max(200, Math.min(window.innerHeight - 16, room)))}px`;
+    if (card.style.maxHeight === maxHeight) { continue; }
+    card.style.maxHeight = maxHeight;
+    // When the card grows while it is scrolled to its end, the browser moves its contents down
+    // to fill the new room. VS Code's browser can then keep drawing them at the old place while
+    // the mouse already "hits" the new place, so buttons react below where they are shown.
+    // Scrolling the card ourselves (away and back) makes the browser draw it where it really is.
+    const scrolled = card.scrollTop;
+    card.scrollTop = scrolled > 0 ? scrolled - 1 : 1;
+    card.scrollTop = scrolled;
   }
 }
 window.addEventListener('scroll', fitDetailCards, { passive: true });
