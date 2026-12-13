@@ -38,6 +38,8 @@ export class TreeView {
   /** IDs seen in the last redraw, to select an item that was just added. */
   private knownIds: Set<string> | undefined;
   private selectNextNew = false;
+  /** True from the redraw that selected a just-added item until takeJustAdded() is called. */
+  private justAdded = false;
 
   constructor(private readonly tree: TreeName, private readonly emptyText: string,
               private readonly send: (message: GameDesignFromWebview) => void,
@@ -51,6 +53,7 @@ export class TreeView {
       if (added) {
         this.selectedId = added.id;
         this.selectNextNew = false;
+        this.justAdded = true;
         // Unfold its parents so it can be seen.
         for (let p = added.parentId; p; p = items.find(i => i.id === p)?.parentId) { this.folded.delete(p); }
       }
@@ -69,6 +72,16 @@ export class TreeView {
   /** Call before sending an add message: the next new item that appears gets selected. */
   expectNewItem(): void {
     this.selectNextNew = true;
+  }
+
+  /**
+   * True once after the redraw that selected a just-added item, so the page can put the cursor in
+   * the item's Name field and the user can name it straight away.
+   */
+  takeJustAdded(): boolean {
+    const added = this.justAdded;
+    this.justAdded = false;
+    return added;
   }
 
   private children(parentId: string | undefined): TreeViewItem[] {

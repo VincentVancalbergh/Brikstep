@@ -211,10 +211,19 @@ function applyState(doc: DesignDocument, presets: string[]): void {
   updatePreviews(doc);
   uiTree.render(doc.ui.map(u => ({ id: u.id, name: u.name, parentId: u.parentId, note: u.kind })));
   updateUiEditor(doc);
+  if (uiTree.takeJustAdded()) { focusName(uiName); }
   levelTree.render(doc.levels.map(l => ({ id: l.id, name: l.name, parentId: l.parentId, note: l.kind })));
   entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
   updateLevelEditor(doc);
   updateEntityEditor(doc);
+  if (levelTree.takeJustAdded()) { focusName(levelName); }
+  if (entityTree.takeJustAdded()) { focusName(entityName); }
+}
+
+/** Puts the cursor in a new item's Name field with its text selected, so typing replaces it. */
+function focusName(input: HTMLInputElement): void {
+  input.focus();
+  input.select();
 }
 
 /** The short text after a section's heading, telling what is in it (shown when it is folded). */

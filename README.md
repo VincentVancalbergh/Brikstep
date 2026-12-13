@@ -185,7 +185,7 @@ The Game Design UI provides the core definition of the game. It opens in the cen
     - Entities are organized as a tree, so child entities inherit from their parents.
     - The tree is edited like the level tree (see below).
 - **Folding sections:** many fields are filled in once and then left alone, so every section of the Game Design tab can be folded away by clicking its heading. A folded section shows a one-line preview of its content next to the heading. *Fold all* and *Unfold all* fold or unfold every section at once. Which sections are folded is remembered per project (in VS Code's workspace storage, not in the design document).
-- **Tree editing:** the UI tree, the level tree and the entity tree work the same way; only the detail card next to the tree, which edits the selected item, differs.
+- **Tree editing:** the UI tree, the level tree and the entity tree work the same way; only the detail card next to the tree, which edits the selected item, differs. A newly added item is selected, with the cursor in its Name field and the name selected, so typing names it straight away.
   - **Drag and drop:** dropping an item on the top or bottom part of another item places it before or after that item; dropping it in the middle puts it inside. Everything inside a moved item moves with it. A zone below the tree moves an item to the end of the top level.
   - **Buttons:** the detail card moves the selected item up or down among the items next to it, out of the item it is in, or into the item above it, and adds a new item inside it.
   - **Folding:** items with items inside them can be folded away, for deep trees.
