@@ -29,6 +29,8 @@ const app = document.getElementById('app')!;
 let knownFolded = '[]';
 /** The last document received from the extension. */
 let design: DesignDocument | undefined;
+/** The IDs of the entities that have a folder of generated files (assets/<id>/). */
+let assetFolders: string[] = [];
 
 // ---------------------------------------------------------------------------------------------
 // Building the page (once)
@@ -180,6 +182,7 @@ function onMessage(message: GameDesignToWebview): void {
   switch (message.type) {
     case 'state':
       design = message.design;
+      assetFolders = message.assetFolders;
       errorPanel.hidden = true;
       form.hidden = false;
       applyState(message.design, message.presets);
@@ -245,35 +248,46 @@ window.addEventListener('resize', fitDetailCards);
 function idField(tree: TreeName, view: TreeView, itemsOf: (doc: DesignDocument) => { id: string; name: string; parentId?: string }[]) {
   const input = h('input', { attrs: { type: 'text', spellcheck: 'false', 'aria-label': 'ID' } });
   const problem = h('div', { class: 'hint error-text' });
+  const warning = h('div', { class: 'hint warning-text' });
   const check = (): string | undefined => {
     const id = view.selectedId;
     if (!design || !id) { return undefined; }
     const wanted = cleanId(input.value);
     return wanted === id ? undefined : idProblem(itemsOf(design), id, wanted);
   };
-  input.addEventListener('input', () => { problem.textContent = check() ?? ''; });
+  /** For an entity with generated files: say that their folder is renamed too. */
+  const warn = (): void => {
+    const id = view.selectedId;
+    const wanted = cleanId(input.value);
+    const moves = tree === 'entities' && !!id && wanted !== id && !check() && assetFolders.includes(id);
+    warning.textContent = moves
+      ? `This entity has generated files. Their folder assets/${id} will be renamed to assets/${wanted} (with git mv when Git tracks them), and the design document is saved at once. Ctrl+Z does not move the folder back: change the ID again for that.`
+      : '';
+  };
+  input.addEventListener('input', () => { problem.textContent = check() ?? ''; warn(); });
   input.addEventListener('change', () => {
     const id = view.selectedId;
     const wanted = cleanId(input.value);
-    if (!id || wanted === id) { input.value = id ?? ''; problem.textContent = ''; return; }
+    if (!id || wanted === id) { input.value = id ?? ''; problem.textContent = ''; warning.textContent = ''; return; }
     const why = check();
     if (why) { problem.textContent = why; return; }
     problem.textContent = '';
+    warning.textContent = '';
     input.value = wanted;
     send({ type: 'changeId', tree, id, newId: wanted });
   });
   input.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { input.value = view.selectedId ?? ''; problem.textContent = ''; input.blur(); }
+    if (e.key === 'Escape') { input.value = view.selectedId ?? ''; problem.textContent = ''; warning.textContent = ''; input.blur(); }
   });
   const el = h('div', {},
     h('label', { class: 'field', text: 'ID' }), input,
     h('div', { class: 'hint', text: 'Links items together (Parent) and names their asset folders. Lower-case words joined by hyphens, unique in this tree. Press Enter to change it; the items inside follow.' }),
-    problem);
+    problem, warning);
   return {
     el,
     update(id: string): void {
       // While the user is typing a new ID, keep what they typed.
-      if (document.activeElement !== input) { input.value = id; problem.textContent = ''; }
+      if (document.activeElement !== input) { input.value = id; problem.textContent = ''; warning.textContent = ''; }
     },
   };
 }

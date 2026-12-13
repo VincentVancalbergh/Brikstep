@@ -345,13 +345,21 @@ export function treeItems(doc: DesignDocument, tree: TreeKey): { id: string; nam
 }
 
 /**
- * Gives a UI element, level or entity a new ID; the items inside it follow. Generated files of
- * an entity stay where they are: the document keeps pointing at them, and new ones go into
- * assets/<new id>/.
+ * Gives a UI element, level or entity a new ID; the items inside it follow, and so do the paths
+ * of an entity's generated files (assets/<id>/...), whose folder is renamed with it.
  * @throws Error saying what is wrong with the new ID (empty, not unique, odd characters).
  */
 export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: string): void {
   renameId(treeItems(doc, tree), id, newId);
+  // The entity's generated files move with it (the Game Design tab renames assets/<id>/), so
+  // the paths in its concept art follow.
+  const art = tree === 'entities' ? doc.entities.find(e => e.id === newId)?.conceptArt : undefined;
+  if (art && newId !== id) {
+    const moved = (path: string) => path.startsWith(`assets/${id}/`) ? `assets/${newId}/${path.slice(`assets/${id}/`.length)}` : path;
+    for (const list of [art.conceptImages, art.tPoses]) {
+      for (const choice of list) { choice.value = moved(choice.value); }
+    }
+  }
 }
 
 /**

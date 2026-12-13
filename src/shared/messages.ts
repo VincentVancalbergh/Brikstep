@@ -67,7 +67,8 @@ export type WorkflowId =
 /** Messages from the extension to the Game Design webview. */
 export type GameDesignToWebview =
   /** The whole document, sent whenever the file changes. */
-  | { type: 'state'; design: DesignDocument; presets: string[] }
+  /** assetFolders: the IDs of the entities that have a folder of generated files (assets/<id>/). */
+  | { type: 'state'; design: DesignDocument; presets: string[]; assetFolders: string[] }
   /** The headings of the sections the user folded away earlier (sent once, when the tab opens). */
   | { type: 'folded'; headings: string[] }
   /** The file could not be read; the form is hidden and the message explains why. */

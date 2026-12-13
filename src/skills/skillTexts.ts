@@ -138,7 +138,7 @@ The UI, the levels and the entities are trees stored the same way: one \`### <na
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
-**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and leave the paths of generated files as they are (they still point at the old folder, which is fine). IDs are lower-case words joined by hyphens, at most 60 characters.
+**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
 
 ### A UI element
 
@@ -209,7 +209,7 @@ ${checkCommand('brikstep-workflows', 'path/to/game.import-2026-01-01-1200.merge.
 ## Files of a project
 
 - \`<game>.gdd.md\`: the design document.
-- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`. Never rename or move them: the design document refers to them by path.
+- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`. Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
 - \`<game>.import-<date>-<time>.merge.json\`: merge proposals written by GDD Import.
 - \`comfyui/*.json\` (by convention): custom ComfyUI workflows.
 - \`.vscode/settings.json\`: Brikstep's AI model choices.

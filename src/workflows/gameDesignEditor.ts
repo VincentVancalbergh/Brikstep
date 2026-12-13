@@ -18,7 +18,8 @@ import { slug } from '../gdd/markdown';
 import { GameDesignFromWebview, GameDesignToWebview } from '../shared/messages';
 import { changeDesign, readDesign, openAsText, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { reportError } from '../report';
+import { reportError, log } from '../report';
+import { entitiesWithAssets, moveAssetFolder } from '../assetFolders';
 import { foldedSections, saveFoldedSections } from '../uiState';
 import { importDesignDocument } from './importDocument';
 
@@ -40,7 +41,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         post({ type: 'parseError', message: read.error.message });
         return;
       }
-      post({ type: 'state', design: read.design, presets: presetNames() });
+      post({ type: 'state', design: read.design, presets: presetNames(), assetFolders: await entitiesWithAssets(document.uri.fsPath) });
     };
 
     // Whenever the text changes (from this editor, from the concept art pipeline, or a manual edit
@@ -59,6 +60,31 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         post({ type: 'status', status: { kind: 'error', message: reportError(error, 'Game Design') } });
       }
     });
+  }
+
+  /**
+   * Gives an entity a new ID, and renames its folder of generated files with it (assets/<id>/),
+   * with git mv when Git tracks the files. The paths in the document follow, and the document is
+   * saved at once, so the paths on disk and in the saved file always agree.
+   */
+  private async changeEntityId(document: vscode.TextDocument, id: string, newId: string, post: (m: GameDesignToWebview) => void): Promise<void> {
+    // Check the new ID first, on a copy, so nothing on disk moves for an ID that is refused.
+    const read = readDesign(document);
+    if ('error' in read) { throw read.error; }
+    changeId(read.design, 'entities', id, newId);
+
+    const moved = await moveAssetFolder(document.uri.fsPath, id, newId);
+    if (moved !== 'none') { log(`Renamed the folder assets/${id} to assets/${newId}${moved === 'git' ? ' with git mv' : ''}.`); }
+    try {
+      await changeDesign(document, d => changeId(d, 'entities', id, newId), { save: moved !== 'none' });
+    } catch (error) {
+      // The document could not be changed: put the folder back where the document expects it.
+      if (moved !== 'none') { await moveAssetFolder(document.uri.fsPath, newId, id); }
+      throw error;
+    }
+    if (moved !== 'none') {
+      post({ type: 'status', status: { kind: 'info', message: `Renamed the folder assets/${id} to assets/${newId}${moved === 'git' ? ' with git mv' : ''}, and saved the design document.` } });
+    }
   }
 
   /** Carries out one message from the webview. */
@@ -112,7 +138,11 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         await change(d => { addUiElement(d, message.name.trim() || (message.parentId ? 'New part' : `UI element ${d.ui.length + 1}`), message.parentId); });
         break;
       case 'changeId':
-        await change(d => changeId(d, message.tree, message.id, message.newId));
+        if (message.tree === 'entities') {
+          await this.changeEntityId(document, message.id, message.newId, post);
+        } else {
+          await change(d => changeId(d, message.tree, message.id, message.newId));
+        }
         break;
       case 'updateUiElement':
         await change(d => { updateUiElement(d, message.id, message.changes); if (message.changes.name !== undefined) { idFollowsName(d, 'ui', message.id); } });
@@ -144,7 +174,8 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
             ...(message.parentId ? { parentId: message.parentId } : {}) });
         });
         break;
-      case 'updateEntity':
+      case 'updateEntity': {
+        const hasFolder = (await entitiesWithAssets(document.uri.fsPath)).includes(message.id);
         await change(d => {
           const { visualType, ...rest } = message.changes;
           const changes: Partial<Entity> = { ...rest };
@@ -154,9 +185,12 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
             const entity = d.entities.find(e => e.id === message.id)!;
             if (visualType === '') { delete entity.visualType; } else if ((VISUAL_TYPES as readonly string[]).includes(visualType)) { entity.visualType = visualType; }
           }
-          if (rest.name !== undefined) { idFollowsName(d, 'entities', message.id); }
+          // A placeholder ID follows the new name, but never for an entity that already has a folder
+          // of generated files: that folder is only renamed when the user changes the ID on purpose.
+          if (rest.name !== undefined && !hasFolder) { idFollowsName(d, 'entities', message.id); }
         });
         break;
+      }
       case 'removeEntity': {
         const answer = await vscode.window.showWarningMessage('Remove this entity? Its children move up one level. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
         if (answer === 'Remove') { await change(d => removeEntity(d, message.id)); }
