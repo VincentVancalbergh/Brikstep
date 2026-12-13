@@ -14,7 +14,7 @@
  * in-memory form the UI works with.
  */
 
-import { TreeItem, chainOf, childrenOf, depthFirst, moveItem, removeItem, uniqueId, wouldLoop } from './tree';
+import { TreeItem, chainOf, childrenOf, depthFirst, isPlaceholderId, moveItem, removeItem, renameId, uniqueId, wouldLoop } from './tree';
 
 export interface DesignDocument {
   name: string;
@@ -323,7 +323,50 @@ export function effectiveMechanics(doc: DesignDocument, id: string): { [key: str
 
 /** Makes an ID from a name: "Big Slime" -> "big-slime". */
 export function slug(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
+  const full = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
+  // Keep IDs readable: at most about 40 characters, cut between words. A name that is a whole
+  // sentence (as imports sometimes give) becomes its first few words.
+  if (full.length <= 40) { return full; }
+  const words = full.split('-');
+  let id = words[0].slice(0, 40);
+  for (const word of words.slice(1)) {
+    if (id.length + 1 + word.length > 40) { break; }
+    id += `-${word}`;
+  }
+  return id;
+}
+
+/** The three trees of a design document. */
+export type TreeKey = 'ui' | 'levels' | 'entities';
+
+/** The list of items of one tree. */
+export function treeItems(doc: DesignDocument, tree: TreeKey): { id: string; name: string; parentId?: string }[] {
+  return tree === 'ui' ? doc.ui : tree === 'levels' ? doc.levels : doc.entities;
+}
+
+/**
+ * Gives a UI element, level or entity a new ID; the items inside it follow. Generated files of
+ * an entity stay where they are: the document keeps pointing at them, and new ones go into
+ * assets/<new id>/.
+ * @throws Error saying what is wrong with the new ID (empty, not unique, odd characters).
+ */
+export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: string): void {
+  renameId(treeItems(doc, tree), id, newId);
+}
+
+/**
+ * After a rename: an item that still has the placeholder ID it got when it was added (such as
+ * "new-part-18") gets an ID made from its new name. An entity that has concept art keeps its ID,
+ * since its files are in assets/<id>/.
+ */
+export function idFollowsName(doc: DesignDocument, tree: TreeKey, id: string): void {
+  const items = treeItems(doc, tree);
+  const item = items.find(i => i.id === id);
+  if (!item || !isPlaceholderId(id)) { return; }
+  if (tree === 'entities' && (item as Entity).conceptArt) { return; }
+  const base = slug(item.name);
+  if (isPlaceholderId(base)) { return; }
+  renameId(items, id, uniqueId(items.filter(i => i !== item), base));
 }
 
 /** Puts a tree's list in tree order (parents before children), changing the list itself. */

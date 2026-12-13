@@ -130,3 +130,55 @@ export function removeItem<T extends TreeItem>(items: T[], id: string): void {
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Changing an ID
+// ---------------------------------------------------------------------------------------------
+
+/** The longest ID a user can give; longer ones are hard to read and make long folder names. */
+export const MAX_ID_LENGTH = 60;
+
+/**
+ * Turns what the user typed into an ID: lower case, spaces become hyphens.
+ * "Health Bar " -> "health-bar".
+ */
+export function cleanId(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+/**
+ * What is wrong with giving item `id` the ID `newId`, in words; undefined when it is fine.
+ * IDs are lower-case letters and digits, joined by single hyphens or underscores, because they
+ * also name folders (assets/<entity id>/) and must work on every computer.
+ */
+export function idProblem(items: TreeItem[], id: string, newId: string): string | undefined {
+  if (!newId) { return 'An ID cannot be empty.'; }
+  if (newId.length > MAX_ID_LENGTH) { return `An ID can be at most ${MAX_ID_LENGTH} characters long.`; }
+  if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(newId)) {
+    return 'Use lower-case letters and digits, joined by single hyphens or underscores (for example health-bar).';
+  }
+  const other = items.find(i => i.id !== id && i.id.toLowerCase() === newId);
+  if (other) { return `"${other.name}" already has the ID ${other.id}.`; }
+  return undefined;
+}
+
+/**
+ * Gives an item a new ID and moves the items inside it along (their Parent is the new ID).
+ * @throws Error with idProblem's message when the new ID cannot be used.
+ */
+export function renameId(items: TreeItem[], id: string, newId: string): void {
+  const item = items.find(i => i.id === id);
+  if (!item) { throw new Error(`No item has the ID ${id}.`); }
+  if (newId === id) { return; }
+  const problem = idProblem(items, id, newId);
+  if (problem) { throw new Error(problem); }
+  item.id = newId;
+  for (const child of items) {
+    if (child.parentId === id) { child.parentId = newId; }
+  }
+}
+
+/** True for the IDs Brikstep gives new items before they have a real name, such as "new-part-18" or "level-4". */
+export function isPlaceholderId(id: string): boolean {
+  return /^(new-(part|area|entity|level|item)|level|ui-element|unnamed|item)(-\d+)?$/.test(id);
+}

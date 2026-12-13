@@ -102,6 +102,8 @@ export type GameDesignFromWebview =
   | { type: 'openAsText' }
   | { type: 'openWorkflow'; id: WorkflowId }
   /** Add a UI element, level or entity: at the top of its tree, or inside parentId. */
+  /** Give a UI element, level or entity a new ID; the items inside it follow. */
+  | { type: 'changeId'; tree: TreeName; id: string; newId: string }
   | { type: 'addUiElement'; name: string; parentId?: string }
   | { type: 'updateUiElement'; id: string; changes: UiChanges }
   | { type: 'removeUiElement'; id: string }

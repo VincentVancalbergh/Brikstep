@@ -47,6 +47,17 @@ export class TreeView {
 
   /** Redraws the tree with new items. */
   render(items: TreeViewItem[]): void {
+    // The selected item got a new ID (changed by hand, or made from its new name): exactly one ID
+    // disappeared and one appeared, so select the new one, and keep it unfolded or folded.
+    if (this.selectedId && this.knownIds && !items.some(i => i.id === this.selectedId)) {
+      const gone = [...this.knownIds].filter(id => !items.some(i => i.id === id));
+      const appeared = items.filter(i => !this.knownIds!.has(i.id));
+      if (gone.length === 1 && gone[0] === this.selectedId && appeared.length === 1) {
+        if (this.folded.delete(this.selectedId)) { this.folded.add(appeared[0].id); }
+        this.selectedId = appeared[0].id;
+        this.knownIds.add(appeared[0].id);
+      }
+    }
     // An item that was just added with the Add button or "Add inside" gets selected.
     if (this.selectNextNew && this.knownIds) {
       const added = items.find(i => !this.knownIds!.has(i.id));

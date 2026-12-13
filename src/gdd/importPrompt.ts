@@ -4,8 +4,8 @@
  * without VS Code.
  */
 
-import { createEmptyDesign, DesignDocument } from '../model/designDocument';
-import { removeItem } from '../model/tree';
+import { createEmptyDesign, DesignDocument, slug } from '../model/designDocument';
+import { removeItem, renameId, uniqueId } from '../model/tree';
 import { parseGdd, serializeGdd } from './markdown';
 import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
 import { AiError, GddParseError } from '../errors';
@@ -125,6 +125,13 @@ function clean(design: DesignDocument): DesignDocument {
     e.soundEffects = e.soundEffects.filter(v => !isPlaceholder(v));
     for (const [key, value] of Object.entries(e.mechanics)) {
       if (isPlaceholder(key) || isPlaceholder(String(value))) { delete e.mechanics[key]; }
+    }
+  }
+
+  // IDs the model wrote as long as a sentence become their first few words ("health-bar-the-...").
+  for (const items of [design.ui, design.levels, design.entities] as { id: string; name: string; parentId?: string }[][]) {
+    for (const item of [...items]) {
+      if (item.id.length > 40) { renameId(items, item.id, uniqueId(items.filter(i => i !== item), slug(item.id))); }
     }
   }
 

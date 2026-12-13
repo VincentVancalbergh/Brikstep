@@ -15,8 +15,9 @@ import { connect, h, setValue, debounce, linesToList, statusLine } from './commo
 import { GDD_SECTIONS, SimpleField, getField } from '../model/fields';
 import { VISUAL_TYPES } from '../model/designDocument';
 import type { DesignDocument } from '../model/designDocument';
-import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges } from '../shared/messages';
+import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges, TreeName } from '../shared/messages';
 import { TreeView } from './treeView';
+import { cleanId, idProblem } from '../model/tree';
 
 const send = connect<GameDesignToWebview, GameDesignFromWebview>(onMessage);
 const app = document.getElementById('app')!;
@@ -236,6 +237,47 @@ function fitDetailCards(): void {
 window.addEventListener('scroll', fitDetailCards, { passive: true });
 window.addEventListener('resize', fitDetailCards);
 
+/**
+ * The ID field of a detail card. The ID is checked while typing (unique in its tree, plain
+ * characters) and only sent when the field is left or Enter is pressed, so half-typed IDs are
+ * never used. The items inside follow the new ID.
+ */
+function idField(tree: TreeName, view: TreeView, itemsOf: (doc: DesignDocument) => { id: string; name: string; parentId?: string }[]) {
+  const input = h('input', { attrs: { type: 'text', spellcheck: 'false', 'aria-label': 'ID' } });
+  const problem = h('div', { class: 'hint error-text' });
+  const check = (): string | undefined => {
+    const id = view.selectedId;
+    if (!design || !id) { return undefined; }
+    const wanted = cleanId(input.value);
+    return wanted === id ? undefined : idProblem(itemsOf(design), id, wanted);
+  };
+  input.addEventListener('input', () => { problem.textContent = check() ?? ''; });
+  input.addEventListener('change', () => {
+    const id = view.selectedId;
+    const wanted = cleanId(input.value);
+    if (!id || wanted === id) { input.value = id ?? ''; problem.textContent = ''; return; }
+    const why = check();
+    if (why) { problem.textContent = why; return; }
+    problem.textContent = '';
+    input.value = wanted;
+    send({ type: 'changeId', tree, id, newId: wanted });
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { input.value = view.selectedId ?? ''; problem.textContent = ''; input.blur(); }
+  });
+  const el = h('div', {},
+    h('label', { class: 'field', text: 'ID' }), input,
+    h('div', { class: 'hint', text: 'Links items together (Parent) and names their asset folders. Lower-case words joined by hyphens, unique in this tree. Press Enter to change it; the items inside follow.' }),
+    problem);
+  return {
+    el,
+    update(id: string): void {
+      // While the user is typing a new ID, keep what they typed.
+      if (document.activeElement !== input) { input.value = id; problem.textContent = ''; }
+    },
+  };
+}
+
 /** Puts the cursor in a new item's Name field with its text selected, so typing replaces it. */
 function focusName(input: HTMLInputElement): void {
   input.focus();
@@ -314,6 +356,7 @@ function onEdit(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElemen
 /** Suggestions for the kind of a UI element; any other word works too. */
 const UI_KINDS = ['Menu', 'Screen', 'HUD', 'HUD element', 'Button', 'Panel', 'Dialog', 'Icon', 'Bar', 'Counter', 'Text', 'Cursor', 'Font'];
 
+const uiId = idField('ui', uiTree, d => d.ui);
 const uiName = h('input', { attrs: { type: 'text', 'aria-label': 'UI element name' } });
 const uiKind = h('input', { attrs: { type: 'text', list: 'ui-kinds', placeholder: 'For example Menu, HUD element or Button', 'aria-label': 'Kind' } });
 const uiDescription = h('textarea', { attrs: { rows: '3', placeholder: 'What it is for and what it shows', 'aria-label': 'Description' } });
@@ -324,6 +367,7 @@ const uiInfo = h('div', { class: 'hint' });
 const uiMoves = h('div');
 const uiFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), uiName,
+  uiId.el,
   h('label', { class: 'field', text: 'Kind' }), uiKind,
   h('datalist', { attrs: { id: 'ui-kinds' } }, ...UI_KINDS.map(k => h('option', { attrs: { value: k } }))),
   h('label', { class: 'field', text: 'Description' }), uiDescription,
@@ -354,6 +398,7 @@ function updateUiEditor(doc: DesignDocument): void {
   uiFields.hidden = !element;
   if (!element) { return; }
   setValue(uiName, element.name);
+  uiId.update(element.id);
   setValue(uiKind, element.kind ?? '');
   setValue(uiDescription, element.description ?? '');
   setValue(uiVisualHints, (element.visualHints ?? []).join('\n'));
@@ -361,7 +406,7 @@ function updateUiEditor(doc: DesignDocument): void {
   const parents = ancestors(doc.ui, element.id);
   const inherited = inheritedText(doc.ui, element.id, element.properties ?? {}, u => u.properties);
   uiInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
-  uiInfo.textContent = [`ID: ${element.id}`, parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level'].join(' · ');
+  uiInfo.textContent = parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level';
   uiMoves.replaceChildren(uiTree.moveButtons());
 }
 
@@ -370,6 +415,7 @@ function updateUiEditor(doc: DesignDocument): void {
 /** Suggestions for the kind of a level; any other word works too. */
 const LEVEL_KINDS = ['World', 'Continent', 'Country', 'Province', 'Region', 'City', 'Neighbourhood', 'Street', 'House', 'Floor', 'Room', 'Level', 'Area', 'Zone', 'Chapter', 'Dungeon'];
 
+const levelId = idField('levels', levelTree, d => d.levels);
 const levelName = h('input', { attrs: { type: 'text', 'aria-label': 'Level name' } });
 const levelKind = h('input', { attrs: { type: 'text', list: 'level-kinds', placeholder: 'For example City or Room', 'aria-label': 'Kind' } });
 const levelMusic = h('input', { attrs: { type: 'text', 'aria-label': 'Music' } });
@@ -380,6 +426,7 @@ const levelInfo = h('div', { class: 'hint' });
 const levelMoves = h('div');
 const levelFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), levelName,
+  levelId.el,
   h('label', { class: 'field', text: 'Kind' }), levelKind,
   h('datalist', { attrs: { id: 'level-kinds' } }, ...LEVEL_KINDS.map(k => h('option', { attrs: { value: k } }))),
   h('label', { class: 'field', text: 'Music' }), levelMusic,
@@ -410,6 +457,7 @@ function updateLevelEditor(doc: DesignDocument): void {
   levelFields.hidden = !level;
   if (!level) { return; }
   setValue(levelName, level.name);
+  levelId.update(level.id);
   setValue(levelKind, level.kind ?? '');
   setValue(levelMusic, level.music ?? '');
   setValue(levelDescription, level.description ?? '');
@@ -420,13 +468,14 @@ function updateLevelEditor(doc: DesignDocument): void {
   levelMusic.placeholder = inheritedMusic ? `Inherits "${inheritedMusic.music}" from ${inheritedMusic.name}` : 'Music description';
   const inherited = inheritedText(doc.levels, level.id, level.properties ?? {}, l => l.properties);
   levelInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
-  levelInfo.textContent = [`ID: ${level.id}`, parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level'].join(' · ');
+  levelInfo.textContent = parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level';
   levelMoves.replaceChildren(levelTree.moveButtons());
 }
 
 // ----- Entity card -----
 
 // The entity editor's inputs are created once and reused for whichever entity is selected.
+const entityId = idField('entities', entityTree, d => d.entities);
 const entityName = h('input', { attrs: { type: 'text', 'aria-label': 'Entity name' } });
 const entityVisualType = h('select', { attrs: { 'aria-label': 'Visual type' } },
   h('option', { text: '(not chosen)', attrs: { value: '' } }), ...VISUAL_TYPES.map(v => h('option', { text: v, attrs: { value: v } })));
@@ -440,6 +489,7 @@ const entityInheritedMechanics = h('div', { class: 'hint' });
 const entityMoves = h('div');
 const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), entityName,
+  entityId.el,
   h('label', { class: 'field', text: 'Visual type' }), entityVisualType,
   h('div', { class: 'hint', text: 'Decides which asset pipeline applies to this entity.' }),
   h('label', { class: 'field', text: 'Description' }), entityDescription,
@@ -475,6 +525,7 @@ function updateEntityEditor(doc: DesignDocument): void {
   entityFields.hidden = !entity;
   if (!entity) { return; }
   setValue(entityName, entity.name);
+  entityId.update(entity.id);
   setValue(entityVisualType, entity.visualType ?? '');
   setValue(entityDescription, entity.description);
   setValue(entityVisualHints, entity.visualHints.join('\n'));
@@ -486,7 +537,6 @@ function updateEntityEditor(doc: DesignDocument): void {
   const parents = ancestors(doc.entities, entity.id);
   const art = entity.conceptArt;
   entityInfo.textContent = [
-    `ID: ${entity.id}`,
     parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level',
     art ? `Concept art: ${art.prompts.length} prompts, ${art.conceptImages.length} images, ${art.tPoses.length} T-poses` : '',
   ].filter(Boolean).join(' · ');

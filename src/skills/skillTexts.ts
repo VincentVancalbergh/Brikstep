@@ -138,7 +138,7 @@ The UI, the levels and the entities are trees stored the same way: one \`### <na
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
-**Never change the ID of an existing item**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead.
+**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and leave the paths of generated files as they are (they still point at the old folder, which is fine). IDs are lower-case words joined by hyphens, at most 60 characters.
 
 ### A UI element
 

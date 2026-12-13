@@ -10,7 +10,7 @@
  */
 
 import * as vscode from 'vscode';
-import { addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { changeId, idFollowsName, addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
 import { moveItem, uniqueId } from '../model/tree';
 import { createPreset, presetNames } from '../model/presets';
 import { isSimpleFieldKey, setField, SIMPLE_FIELDS } from '../model/fields';
@@ -111,8 +111,11 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
       case 'addUiElement':
         await change(d => { addUiElement(d, message.name.trim() || (message.parentId ? 'New part' : `UI element ${d.ui.length + 1}`), message.parentId); });
         break;
+      case 'changeId':
+        await change(d => changeId(d, message.tree, message.id, message.newId));
+        break;
       case 'updateUiElement':
-        await change(d => updateUiElement(d, message.id, message.changes));
+        await change(d => { updateUiElement(d, message.id, message.changes); if (message.changes.name !== undefined) { idFollowsName(d, 'ui', message.id); } });
         break;
       case 'removeUiElement': {
         const answer = await vscode.window.showWarningMessage('Remove this UI element? The elements inside it move up one step. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
@@ -123,7 +126,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         await change(d => { addLevel(d, message.name.trim() || (message.parentId ? 'New area' : `Level ${d.levels.length + 1}`), message.parentId); });
         break;
       case 'updateLevel':
-        await change(d => updateLevel(d, message.id, message.changes));
+        await change(d => { updateLevel(d, message.id, message.changes); if (message.changes.name !== undefined) { idFollowsName(d, 'levels', message.id); } });
         break;
       case 'removeLevel': {
         const answer = await vscode.window.showWarningMessage('Remove this level? The levels inside it move up one step. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
@@ -151,6 +154,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
             const entity = d.entities.find(e => e.id === message.id)!;
             if (visualType === '') { delete entity.visualType; } else if ((VISUAL_TYPES as readonly string[]).includes(visualType)) { entity.visualType = visualType; }
           }
+          if (rest.name !== undefined) { idFollowsName(d, 'entities', message.id); }
         });
         break;
       case 'removeEntity': {
