@@ -135,3 +135,9 @@ details.section > summary h2 { margin: 0; padding: 0; border: none; flex: none; 
 .section-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-descriptionForeground); }
 details.section[open] .section-preview { display: none; }
 details.section:not([open]) > summary { margin: 0.6em 0 0; }
+
+/* The Files list of a detail card: Name, Type and Location in one row, then the buttons. */
+.files { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.file-row { display: grid; grid-template-columns: 1fr 1fr 2fr auto auto auto; gap: 4px; align-items: center; }
+.file-row input { width: 100%; box-sizing: border-box; min-width: 0; }
+.file-row.missing input[aria-label='File location'] { border-color: var(--vscode-inputValidation-errorBorder, #be1100); color: var(--vscode-errorForeground); }

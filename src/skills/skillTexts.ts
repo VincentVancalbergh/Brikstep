@@ -15,7 +15,7 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { createEmptyDesign, VISUAL_TYPES } from '../model/designDocument';
+import { createEmptyDesign, VISUAL_TYPES, FILE_TYPES } from '../model/designDocument';
 import { GDD_SECTIONS } from '../model/fields';
 import { serializeGdd, UNTITLED } from '../gdd/markdown';
 import { OPERATION_LABELS } from '../ai/operations';
@@ -77,6 +77,7 @@ function exampleDocument(): string {
     { id: 'enemy', name: 'Enemy', description: 'Anything that hurts the slime.', visualHints: [], animations: ['hurt', 'die'], soundEffects: [], mechanics: { HP: 10, damage: 1 } },
     { id: 'bat', name: 'Cave bat', parentId: 'enemy', visualType: '2D sprite (image to video)', description: 'Swoops at the slime in dark rooms.',
       visualHints: ['Purple wings', 'Glowing eyes'], animations: ['fly', 'swoop'], soundEffects: ['screech'], mechanics: { HP: 4, speed: 'fast' },
+      files: [{ name: 'Old bat sprite', type: 'Sprite Sheet', path: '../old-art/bat sheet.png' }],
       conceptArt: {
         prompts: [{ value: 'a small purple cave bat with glowing eyes, game concept art', chosen: true }, { value: 'a cute bat', chosen: false }],
         conceptImages: [{ value: 'assets/bat/concept-1734000000000-42.png', chosen: true }],
@@ -138,21 +139,21 @@ The UI, the levels and the entities are trees stored the same way: one \`### <na
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
-**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
+**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art and Files to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
 
 ### A UI element
 
 Every menu, screen, HUD part, button, panel or icon of the game is its own UI element, so each can be designed and generated separately. Parts go inside what holds them: buttons inside their menu, the health bar inside the HUD.
 
 - Properties (only these): \`ID\`, \`Parent\`, \`Kind\` (free words, such as Menu, HUD element or Button).
-- Optional sub-headings (only these, in this order, each at most once): \`#### Description\` (free text), \`#### Visual hints\` (a list) and \`#### Properties\` (\`- name: value\` bullets, such as \`- Position: top left\`). Properties are inherited from the elements around it.
+- Optional sub-headings (only these, in this order, each at most once): \`#### Description\` (free text), \`#### Visual hints\` (a list) and \`#### Properties\` (\`- name: value\` bullets, such as \`- Position: top left\`) and \`#### Files\` (see Files below). Properties are inherited from the elements around it.
 
 ### A level
 
 A level is any place: a world, a continent, a city, a house, a room... Places inside other places use Parent, as deep as needed.
 
 - Properties (only these): \`ID\`, \`Parent\`, \`Kind\` (free words, such as City or Room), \`Music\`.
-- Optional sub-headings (only these, each at most once): \`#### Description\` (free text) and \`#### Properties\` (\`- name: value\` bullets, such as \`- Climate: cold\`).
+- Optional sub-headings (only these, each at most once): \`#### Description\` (free text), \`#### Properties\` (\`- name: value\` bullets, such as \`- Climate: cold\`) and \`#### Files\` (see Files below).
 - A place without Music plays the music of the nearest place around it that has some. Properties are inherited from the places around it; a place overrides one by giving it again.
 
 ### An entity
@@ -163,7 +164,17 @@ Every character, enemy, item and object.
 - Sub-headings, in this order: \`#### Description\` (free text), \`#### Visual hints\`, \`#### Animations\`, \`#### Sound effects\` (lists), \`#### Mechanics\` (\`- name: value\` bullets; numbers are written plainly, such as \`- HP: 100\`).
 - An entity inherits the mechanics of its parents and overrides one by giving it again.
 - \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
+- An optional \`#### Files\` after Mechanics (see Files below).
 - \`#### Concept art\` is written by Brikstep's concept art workflow; see the brikstep-workflows skill before touching it.
+
+### Files
+
+A UI element, level or entity can list files made for it (for example concept images or models made before the project used Brikstep) under \`#### Files\`, one bullet each: \`- [name](path) (type)\`, such as \`- [Front view](assets/slime/front.png) (Concept)\`.
+
+- The path is relative to the design document's folder, with forward slashes (\`../art/logo.png\` is fine); only a file on another drive gets a full path. A path with spaces or brackets is wrapped in \`<...>\`: \`[Old model](<art/old slime.blend>)\`.
+- The type is free words, usually one the generation workflows use: ${FILE_TYPES.all.join(', ')} for every item; ${FILE_TYPES.entity3d.join(', ')} for 3D entities; ${FILE_TYPES.entity2d.join(', ')} for 2D entities; ${FILE_TYPES.level.join(', ')} for levels; ${FILE_TYPES.ui.join(', ')} for UI elements. \`(type)\` may be left out.
+- The name may be empty (\`[]\`); \`[\` and \`]\` inside it are written \`\\[\` and \`\\]\`.
+- When the user asks to link existing files, check that each file exists before listing it.
 
 ## Example
 

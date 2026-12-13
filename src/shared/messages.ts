@@ -10,7 +10,7 @@
  * (this is called a "discriminated union").
  */
 
-import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges, UiChanges } from '../model/designDocument';
+import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges, UiChanges, LinkedFile } from '../model/designDocument';
 import type { DropPosition } from '../model/tree';
 import type { MergeProposal } from '../gdd/mergeProposal';
 import type { SimpleFieldKey } from '../model/fields';
@@ -68,7 +68,8 @@ export type WorkflowId =
 export type GameDesignToWebview =
   /** The whole document, sent whenever the file changes. */
   /** assetFolders: the IDs of the entities that have a folder of generated files (assets/<id>/). */
-  | { type: 'state'; design: DesignDocument; presets: string[]; assetFolders: string[] }
+  /** missingFiles: the paths of linked files (Files lists) that do not exist on disk. */
+  | { type: 'state'; design: DesignDocument; presets: string[]; assetFolders: string[]; missingFiles: string[] }
   /** The headings of the sections the user folded away earlier (sent once, when the tab opens). */
   | { type: 'folded'; headings: string[] }
   /** The file could not be read; the form is hidden and the message explains why. */
@@ -89,6 +90,7 @@ export interface EntityChanges {
   soundEffects?: string[];
   mechanics?: { [key: string]: string | number };
   visualType?: VisualType | '';
+  files?: LinkedFile[];
 }
 
 /** Messages from the Game Design webview to the extension. */
@@ -114,6 +116,13 @@ export type GameDesignFromWebview =
   | { type: 'addEntity'; name: string; parentId?: string }
   | { type: 'updateEntity'; id: string; changes: EntityChanges }
   | { type: 'removeEntity'; id: string }
+  /**
+   * Let the user pick a file for entry `index` of an item's Files list (a file dialog). The path is
+   * stored relative to the design document; an empty name becomes the file's name.
+   */
+  | { type: 'chooseFile'; tree: TreeName; id: string; index: number }
+  /** Open a linked file in VS Code (path as stored in the Files list). */
+  | { type: 'openFile'; path: string }
   /**
    * Move a UI element, level or entity (with everything inside it) before, after or inside another one.
    * targetId undefined moves it to the end of the top level.

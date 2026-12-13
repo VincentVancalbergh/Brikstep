@@ -118,10 +118,12 @@ The document always uses the headings below, in this order. Lists are Markdown b
 #### Description               (only when filled in)
 #### Visual hints              (list; only when filled in)
 #### Properties                (list of "name: value"; only when filled in)
+#### Files                     (linked files; only when there are some)
 ## Levels
 ### <level name>               (properties: ID, Parent, Kind, Music)
 #### Description               (only when filled in)
 #### Properties                (list of "name: value"; only when filled in)
+#### Files                     (linked files; only when there are some)
 ## Entities
 ### <entity name>              (properties: ID, Parent, Type; older files say Visual type)
 #### Description
@@ -129,6 +131,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 #### Animations                (list)
 #### Sound effects             (list)
 #### Mechanics                 (list of "name: value")
+#### Files                     (linked files; only when there are some)
 #### Concept art               (only once the concept art pipeline has run)
 ##### Prompts                  (checklist; [x] marks the chosen prompt)
 ##### Concept images           (checklist of images; [x] marks the chosen image)
@@ -142,6 +145,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 ```
 
 - **Trees:** the UI, levels and entities are all trees, stored the same way: they are listed one after another under their section, and the tree is stored with the `Parent` property, which holds the parent's ID, so a tree can be as deep as needed. An item without a `Parent` is at the top level. The order in the file is the order in the tree. IDs are made from the name, at most about 40 characters (a name as long as a sentence gives its first few words), and can be changed in the item's detail card. Older files with areas written as nested headings (`#### area` under `### level`) are still read, and are written in this form on the next change. Older files with the UI as two lists (`### Menus` and `### HUD`) are read as a Menus and a HUD element with one element inside per item.
+- **Files:** each linked file is one bullet, a Markdown link with the file's name and location followed by its type in brackets, for example `- [Front view](assets/slime/front.png) (Concept)`. The location is relative to the design document's folder, with forward slashes; only a file on another drive gets its full path. A location with spaces or brackets is wrapped in `<...>`. The type is left out when it is empty.
 - **Images:** generated images are written as Markdown images, for example `- [x] ![Concept 2](assets/knight/concept-2.png)`, so they also show in VS Code's Markdown preview.
 
 ## Game design section
@@ -194,6 +198,19 @@ The Game Design UI provides the core definition of the game. It opens in the cen
   - **Buttons:** the detail card moves the selected item up or down among the items next to it, out of the item it is in, or into the item above it, and adds a new item inside it.
   - **Folding:** items with items inside them can be folded away, for deep trees.
   - **Inheritance:** the detail card shows what the item inherits from the items it is in (mechanics for entities, music and properties for levels).
+  - **Files:** each detail card has a Files list, linking the item to files made for it, such as concept images, models or music made before the project used Brikstep. Each row has:
+    - **Name:** a short name for the file. When a file is chosen for a row without a name, the row gets the file's name.
+    - **Type:** what the file is. The drop-down suggests the types the generation workflows use, and any other word works too:
+      - every item: Prompt, Concept, Cropped Concept;
+      - 3D entities: T-Pose, Very High-Poly Model, High-Poly Model, Low-Poly Model, Texture, Normal Map;
+      - 2D entities (the 2D sprite, vector and skeletal sprite types): Base Sprite, End Sprite, Sprite Sheet;
+      - entities without a type, and grouping entities (None): both the 3D and the 2D types;
+      - levels: Level File, Material, Music;
+      - UI elements: Game-Ready Art.
+    - **Location:** where the file is, relative to the design document's folder. The … button chooses the file in a file dialog; the location can also be typed. A location whose file does not exist is shown in red.
+    - **Open** opens the file in VS Code, and ✕ removes the row (the file itself stays).
+    - *+ Add file* opens the file dialog and adds a row for the chosen file.
+    - Linked files in an entity's `assets/<entity id>/` folder follow when the entity's ID changes and the folder is renamed.
 - **Global systems:** the game-wide rules that entities plug into, such as the faction system, combat model, crafting, and damage and stat formulas. These give entity stats a shared meaning.
 - **Progression and economy:** XP, unlocks, currencies, and how items and rewards flow through the game.
 - **Win, lose and save rules:** the end conditions, failure states, and whether saves are manual, automatic or checkpoint-based.

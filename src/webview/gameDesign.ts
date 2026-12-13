@@ -13,10 +13,11 @@
 
 import { connect, h, setValue, debounce, linesToList, statusLine } from './common';
 import { GDD_SECTIONS, SimpleField, getField } from '../model/fields';
-import { VISUAL_TYPES } from '../model/designDocument';
-import type { DesignDocument } from '../model/designDocument';
+import { VISUAL_TYPES, fileTypesFor } from '../model/designDocument';
+import type { DesignDocument, LinkedFile } from '../model/designDocument';
 import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges, TreeName } from '../shared/messages';
 import { TreeView } from './treeView';
+import { FilesList } from './filesList';
 import { cleanId, idProblem } from '../model/tree';
 
 const send = connect<GameDesignToWebview, GameDesignFromWebview>(onMessage);
@@ -31,6 +32,8 @@ let knownFolded = '[]';
 let design: DesignDocument | undefined;
 /** The IDs of the entities that have a folder of generated files (assets/<id>/). */
 let assetFolders: string[] = [];
+/** The paths of linked files that do not exist on disk. */
+let missingFiles: string[] = [];
 
 // ---------------------------------------------------------------------------------------------
 // Building the page (once)
@@ -183,6 +186,7 @@ function onMessage(message: GameDesignToWebview): void {
     case 'state':
       design = message.design;
       assetFolders = message.assetFolders;
+      missingFiles = message.missingFiles;
       errorPanel.hidden = true;
       form.hidden = false;
       applyState(message.design, message.presets);
@@ -282,6 +286,14 @@ function focusName(input: HTMLInputElement): void {
   input.select();
 }
 
+/** The Files list of a detail card, for the item selected in `view`. */
+function filesFor(tree: TreeName, view: TreeView, save: (id: string, files: LinkedFile[]) => void): FilesList {
+  return new FilesList(
+    files => { if (view.selectedId) { save(view.selectedId, files); } },
+    index => { if (view.selectedId) { send({ type: 'chooseFile', tree, id: view.selectedId, index }); } },
+    path => send({ type: 'openFile', path }));
+}
+
 /** The short text after a section's heading, telling what is in it (shown when it is folded). */
 function updatePreviews(doc: DesignDocument): void {
   for (const section of GDD_SECTIONS) {
@@ -363,6 +375,7 @@ const uiProperties = h('textarea', { attrs: { rows: '3', placeholder: 'One per l
 const uiInheritedProperties = h('div', { class: 'hint' });
 const uiInfo = h('div', { class: 'hint' });
 const uiMoves = h('div');
+const uiFiles = filesFor('ui', uiTree, (id, files) => send({ type: 'updateUiElement', id, changes: { files } }));
 const uiFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), uiName,
   uiId.el,
@@ -371,6 +384,7 @@ const uiFields = h('div', {},
   h('label', { class: 'field', text: 'Description' }), uiDescription,
   h('label', { class: 'field', text: 'Visual hints' }), uiVisualHints,
   h('label', { class: 'field', text: 'Properties' }), uiProperties, uiInheritedProperties,
+  uiFiles.el,
   uiInfo,
   uiMoves,
   h('div', { class: 'toolbar' },
@@ -405,6 +419,7 @@ function updateUiEditor(doc: DesignDocument): void {
   const inherited = inheritedText(doc.ui, element.id, element.properties ?? {}, u => u.properties);
   uiInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
   uiInfo.textContent = parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level';
+  uiFiles.update(element.files ?? [], fileTypesFor('ui'), missingFiles);
   uiMoves.replaceChildren(uiTree.moveButtons());
 }
 
@@ -422,6 +437,7 @@ const levelProperties = h('textarea', { attrs: { rows: '3', placeholder: 'One pe
 const levelInheritedProperties = h('div', { class: 'hint' });
 const levelInfo = h('div', { class: 'hint' });
 const levelMoves = h('div');
+const levelFiles = filesFor('levels', levelTree, (id, files) => send({ type: 'updateLevel', id, changes: { files } }));
 const levelFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), levelName,
   levelId.el,
@@ -430,6 +446,7 @@ const levelFields = h('div', {},
   h('label', { class: 'field', text: 'Music' }), levelMusic,
   h('label', { class: 'field', text: 'Description' }), levelDescription,
   h('label', { class: 'field', text: 'Properties' }), levelProperties, levelInheritedProperties,
+  levelFiles.el,
   levelInfo,
   levelMoves,
   h('div', { class: 'toolbar' },
@@ -467,6 +484,7 @@ function updateLevelEditor(doc: DesignDocument): void {
   const inherited = inheritedText(doc.levels, level.id, level.properties ?? {}, l => l.properties);
   levelInheritedProperties.textContent = inherited ? `Inherited: ${inherited}` : '';
   levelInfo.textContent = parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level';
+  levelFiles.update(level.files ?? [], fileTypesFor('levels'), missingFiles);
   levelMoves.replaceChildren(levelTree.moveButtons());
 }
 
@@ -485,6 +503,7 @@ const entityMechanics = h('textarea', { attrs: { rows: '3', placeholder: 'One pe
 const entityInfo = h('div', { class: 'hint' });
 const entityInheritedMechanics = h('div', { class: 'hint' });
 const entityMoves = h('div');
+const entityFiles = filesFor('entities', entityTree, (id, files) => send({ type: 'updateEntity', id, changes: { files } }));
 const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), entityName,
   entityId.el,
@@ -495,6 +514,7 @@ const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Animations' }), entityAnimations,
   h('label', { class: 'field', text: 'Sound effects' }), entitySoundEffects,
   h('label', { class: 'field', text: 'Mechanics' }), entityMechanics, entityInheritedMechanics,
+  entityFiles.el,
   entityInfo,
   entityMoves,
   h('div', { class: 'toolbar' },
@@ -538,5 +558,6 @@ function updateEntityEditor(doc: DesignDocument): void {
     parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level',
     art ? `Concept art: ${art.prompts.length} prompts, ${art.conceptImages.length} images, ${art.tPoses.length} T-poses` : '',
   ].filter(Boolean).join(' · ');
+  entityFiles.update(entity.files ?? [], fileTypesFor('entities', entity.visualType), missingFiles);
   entityMoves.replaceChildren(entityTree.moveButtons());
 }

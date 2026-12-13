@@ -60,6 +60,8 @@ export interface Level {
   description?: string;
   /** Facts about this place, such as "Climate: cold". Children inherit them, like entity mechanics. */
   properties?: { [key: string]: string | number };
+  /** Files made for this level, linked by the user (see LinkedFile). */
+  files?: LinkedFile[];
 }
 
 /**
@@ -78,6 +80,47 @@ export interface UiElement {
   visualHints?: string[];
   /** Facts about it, such as "Position: top left". Children inherit them. */
   properties?: { [key: string]: string | number };
+  /** Files made for this UI element, linked by the user (see LinkedFile). */
+  files?: LinkedFile[];
+}
+
+/**
+ * A file that belongs to a UI element, level or entity, such as a concept image or a model made
+ * before the project used Brikstep. The user links it in the item's detail card.
+ */
+export interface LinkedFile {
+  /** A short name for the user, for example "Front view". May be empty. */
+  name: string;
+  /** What the file is, usually one of the FILE_TYPES (any other text is allowed). May be empty. */
+  type: string;
+  /**
+   * Where the file is: relative to the design document's folder, with forward slashes (for
+   * example "assets/slime/concept.png"), or a full path when it is on another drive. May be empty
+   * while the user has not chosen the file yet.
+   */
+  path: string;
+}
+
+/** The file types the generation workflows use, offered as suggestions in the Files lists. */
+export const FILE_TYPES = {
+  all: ['Prompt', 'Concept', 'Cropped Concept'],
+  entity3d: ['T-Pose', 'Very High-Poly Model', 'High-Poly Model', 'Low-Poly Model', 'Texture', 'Normal Map'],
+  entity2d: ['Base Sprite', 'End Sprite', 'Sprite Sheet'],
+  level: ['Level File', 'Material', 'Music'],
+  ui: ['Game-Ready Art'],
+} as const;
+
+/**
+ * The file types to suggest for an item: those every item has, then those of its kind. An entity
+ * whose type is not chosen yet, or a grouping entity (None), gets both the 3D and the 2D types.
+ */
+export function fileTypesFor(tree: 'ui' | 'levels' | 'entities', visualType?: string): string[] {
+  const own: readonly string[][] = tree === 'ui' ? [[...FILE_TYPES.ui]]
+    : tree === 'levels' ? [[...FILE_TYPES.level]]
+    : visualType === '3D' ? [[...FILE_TYPES.entity3d]]
+    : visualType && visualType !== NO_VISUAL ? [[...FILE_TYPES.entity2d]]
+    : [[...FILE_TYPES.entity3d], [...FILE_TYPES.entity2d]];
+  return [...FILE_TYPES.all, ...own.flat()];
 }
 
 /**
@@ -135,6 +178,8 @@ export interface Entity {
   visualType?: VisualType;
   /** Results of the concept art pipeline for this entity, once it has run. */
   conceptArt?: ConceptArtState;
+  /** Files made for this entity, linked by the user (see LinkedFile). */
+  files?: LinkedFile[];
 }
 
 /** The visual types an entity can have (see the README's Entities list). */
@@ -365,12 +410,17 @@ export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: 
   renameId(treeItems(doc, tree), id, newId);
   // The entity's generated files move with it (the Game Design tab renames assets/<id>/), so
   // the paths in its concept art follow.
-  const art = tree === 'entities' ? doc.entities.find(e => e.id === newId)?.conceptArt : undefined;
-  if (art && newId !== id) {
+  const art = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId)?.conceptArt : undefined;
+  if (art) {
     const moved = (path: string) => path.startsWith(`assets/${id}/`) ? `assets/${newId}/${path.slice(`assets/${id}/`.length)}` : path;
     for (const list of [art.conceptImages, art.tPoses]) {
       for (const choice of list) { choice.value = moved(choice.value); }
     }
+  }
+  // Linked files in that folder follow as well.
+  const files = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId)?.files : undefined;
+  for (const file of files ?? []) {
+    if (file.path.startsWith(`assets/${id}/`)) { file.path = `assets/${newId}/${file.path.slice(`assets/${id}/`.length)}`; }
   }
 }
 

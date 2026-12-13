@@ -10,7 +10,7 @@
  */
 
 import * as vscode from 'vscode';
-import { changeId, idFollowsName, addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { treeItems, changeId, idFollowsName, addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
 import { moveItem, uniqueId } from '../model/tree';
 import { createPreset, presetNames } from '../model/presets';
 import { isSimpleFieldKey, setField, SIMPLE_FIELDS } from '../model/fields';
@@ -22,6 +22,8 @@ import { reportError, log } from '../report';
 import { entitiesWithAssets, moveAssetFolder } from '../assetFolders';
 import { foldedSections, saveFoldedSections } from '../uiState';
 import { importDesignDocument } from './importDocument';
+import { fullPath, missingFiles, nameOfFile, storedPath } from '../linkedFiles';
+import type { LinkedFile } from '../model/designDocument';
 
 export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -41,7 +43,9 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         post({ type: 'parseError', message: read.error.message });
         return;
       }
-      post({ type: 'state', design: read.design, presets: presetNames(), assetFolders: await entitiesWithAssets(document.uri.fsPath) });
+      const gddPath = document.uri.fsPath;
+      post({ type: 'state', design: read.design, presets: presetNames(), assetFolders: await entitiesWithAssets(gddPath),
+        missingFiles: await missingFiles(gddPath, read.design) });
     };
 
     // Whenever the text changes (from this editor, from the concept art pipeline, or a manual edit
@@ -85,6 +89,32 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
     if (moved !== 'none') {
       post({ type: 'status', status: { kind: 'info', message: `Renamed the folder assets/${id} to assets/${newId}${moved === 'git' ? ' with git mv' : ''}, and saved the design document.` } });
     }
+  }
+
+  /**
+   * Lets the user pick a file for entry `index` of an item's Files list (a new entry when index is
+   * past the end). The dialog opens in the folder of the file chosen before, else next to the
+   * design document. The path is stored relative to the design document.
+   */
+  private async chooseFile(document: vscode.TextDocument, tree: 'ui' | 'levels' | 'entities', id: string, index: number): Promise<void> {
+    const gddPath = document.uri.fsPath;
+    const read = readDesign(document);
+    if ('error' in read) { throw read.error; }
+    const before = (treeItems(read.design, tree).find(i => i.id === id) as { files?: LinkedFile[] } | undefined)?.files?.[index];
+    const start = before?.path ? vscode.Uri.file(fullPath(gddPath, before.path)) : vscode.Uri.joinPath(document.uri, '..');
+    const picked = await vscode.window.showOpenDialog({ defaultUri: start, canSelectMany: false, openLabel: 'Link file' });
+    if (!picked || picked.length === 0) { return; }
+    const chosen = picked[0].fsPath;
+    await changeDesign(document, d => {
+      const item = treeItems(d, tree).find(i => i.id === id) as { files?: LinkedFile[] } | undefined;
+      if (!item) { throw new Error('The item no longer exists.'); }
+      const files = item.files ?? [];
+      const entry = files[index] ?? { name: '', type: '', path: '' };
+      entry.path = storedPath(gddPath, chosen);
+      if (!entry.name.trim()) { entry.name = nameOfFile(chosen); }
+      if (!files.includes(entry)) { files.push(entry); }
+      item.files = files;
+    }, { save: false });
   }
 
   /** Carries out one message from the webview. */
@@ -179,6 +209,7 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         await change(d => {
           const { visualType, ...rest } = message.changes;
           const changes: Partial<Entity> = { ...rest };
+          if (rest.files && rest.files.length === 0) { changes.files = undefined; }
           if (rest.name !== undefined) { changes.name = rest.name.trim() || 'Unnamed'; }
           updateEntity(d, message.id, changes);
           if (visualType !== undefined) {
@@ -189,6 +220,19 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
           // of generated files: that folder is only renamed when the user changes the ID on purpose.
           if (rest.name !== undefined && !hasFolder) { idFollowsName(d, 'entities', message.id); }
         });
+        break;
+      }
+      case 'chooseFile':
+        await this.chooseFile(document, message.tree, message.id, message.index);
+        break;
+      case 'openFile': {
+        const uri = vscode.Uri.file(fullPath(document.uri.fsPath, message.path));
+        try {
+          await vscode.workspace.fs.stat(uri);
+        } catch {
+          throw new Error(`The file ${message.path} does not exist (looked for ${uri.fsPath}).`);
+        }
+        await vscode.commands.executeCommand('vscode.open', uri);
         break;
       }
       case 'removeEntity': {

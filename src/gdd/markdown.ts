@@ -16,7 +16,7 @@
  */
 
 import {
-  DesignDocument, Level, UiElement, Entity, Choice, ConceptArtState, CropArea,
+  DesignDocument, Level, UiElement, Entity, Choice, ConceptArtState, CropArea, LinkedFile,
   createEmptyDesign, uiFromLists, VISUAL_TYPES, VisualType,
 } from '../model/designDocument';
 import { uniqueId, wouldLoop } from '../model/tree';
@@ -33,6 +33,7 @@ const ENTITY_HEADINGS = {
   animations: 'Animations',
   soundEffects: 'Sound effects',
   mechanics: 'Mechanics',
+  files: 'Files',
   conceptArt: 'Concept art',
 };
 
@@ -46,13 +47,17 @@ interface PlaceKind<T> {
   /** The properties besides ID and Parent, with the field each one is stored in. */
   properties: { name: string; field: keyof T }[];
   /** The optional sub-headings, with the field and what they hold. */
-  sections: { heading: string; field: keyof T; kind: 'text' | 'list' | 'pairs' }[];
+  sections: { heading: string; field: keyof T; kind: 'text' | 'list' | 'pairs' | 'files' }[];
 }
 
 const LEVEL_FORMAT: PlaceKind<Level> = {
   label: 'level',
   properties: [{ name: 'Kind', field: 'kind' }, { name: 'Music', field: 'music' }],
-  sections: [{ heading: 'Description', field: 'description', kind: 'text' }, { heading: 'Properties', field: 'properties', kind: 'pairs' }],
+  sections: [
+    { heading: 'Description', field: 'description', kind: 'text' },
+    { heading: 'Properties', field: 'properties', kind: 'pairs' },
+    { heading: 'Files', field: 'files', kind: 'files' },
+  ],
 };
 
 const UI_FORMAT: PlaceKind<UiElement> = {
@@ -62,6 +67,7 @@ const UI_FORMAT: PlaceKind<UiElement> = {
     { heading: 'Description', field: 'description', kind: 'text' },
     { heading: 'Visual hints', field: 'visualHints', kind: 'list' },
     { heading: 'Properties', field: 'properties', kind: 'pairs' },
+    { heading: 'Files', field: 'files', kind: 'files' },
   ],
 };
 
@@ -203,8 +209,27 @@ function writePlace<T extends { id: string; name: string; parentId?: string }>(o
     } else if (sub.kind === 'pairs' && value && typeof value === 'object' && Object.keys(value).length > 0) {
       out.push(`#### ${sub.heading}`, '');
       writeFieldBody(out, Object.entries(value).map(([k, v]) => `${k}: ${v}`));
+    } else if (sub.kind === 'files' && Array.isArray(value) && value.length > 0) {
+      out.push(`#### ${sub.heading}`, '');
+      writeFiles(out, value);
     }
   }
+}
+
+/**
+ * Writes linked files, one bullet each: a Markdown link with the file's name and path, then its
+ * type in brackets: `- [Front view](assets/slime/front.png) (Concept)`. Paths with spaces are
+ * wrapped in <...>, as Markdown needs; an empty type is left out.
+ */
+function writeFiles(out: string[], files: LinkedFile[]): void {
+  for (const file of files) {
+    const name = oneLine(file.name).replace(/[\\[\]]/g, m => `\\${m}`);
+    const path = oneLine(file.path);
+    const target = /[\s<>()]/.test(path) ? `<${path}>` : path;
+    const type = oneLine(file.type).replace(/[()]/g, '');
+    out.push(`- [${name}](${target})${type ? ` (${type})` : ''}`);
+  }
+  out.push('');
 }
 
 /** Writes one entity: its heading, its properties and its sub-sections. */
@@ -225,6 +250,10 @@ function writeEntity(out: string[], e: Entity): void {
   writeFieldBody(out, e.soundEffects);
   out.push(`#### ${ENTITY_HEADINGS.mechanics}`, '');
   writeFieldBody(out, Object.entries(e.mechanics).map(([k, v]) => `${k}: ${v}`));
+  if (e.files && e.files.length > 0) {
+    out.push(`#### ${ENTITY_HEADINGS.files}`, '');
+    writeFiles(out, e.files);
+  }
 
   if (e.conceptArt) {
     const c = e.conceptArt;
@@ -464,7 +493,8 @@ function readPlaces<T extends { id: string; name: string; parentId?: string }>(n
       const sub = format.sections.find(x => same(x.heading, child.title));
       if (!sub) { read(child, item.id); continue; }   // an item written the old, nested way
       expectNoChildren(child);
-      const value = sub.kind === 'text' ? readText(child) : sub.kind === 'list' ? readList(child) : readMechanics(child);
+      const value = sub.kind === 'text' ? readText(child) : sub.kind === 'list' ? readList(child)
+        : sub.kind === 'files' ? readFiles(child) : readMechanics(child);
       const empty = typeof value === 'string' ? !value : Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;
       if (!empty) { (item as any)[sub.field] = value; }
     }
@@ -519,6 +549,7 @@ function readEntity(node: Node): Entity {
       case 'animations': entity.animations = readList(child); break;
       case 'soundEffects': entity.soundEffects = readList(child); break;
       case 'mechanics': entity.mechanics = readMechanics(child); break;
+      case 'files': { const files = readFiles(child); if (files.length > 0) { entity.files = files; } break; }
       case 'conceptArt': entity.conceptArt = readConceptArt(child); break;
     }
   }
@@ -539,6 +570,15 @@ function readMechanics(node: Node): { [key: string]: string | number } {
     result[name] = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
   }
   return result;
+}
+
+/** Linked files, as writeFiles writes them: `- [name](path) (type)`. */
+function readFiles(node: Node): LinkedFile[] {
+  return readListLines(node).map(({ text, line }) => {
+    const m = /^\[((?:\\.|[^\]\\])*)\]\((?:<([^>]*)>|(\S*))\)\s*(?:\(([^()]*)\))?$/.exec(text);
+    if (!m) { throw new GddParseError(`Expected a file as "[name](path) (type)" under "${node.title}", got "${text}"`, line); }
+    return { name: m[1].replace(/\\(.)/g, '$1').trim(), path: (m[2] ?? m[3] ?? '').trim(), type: (m[4] ?? '').trim() };
+  });
 }
 
 /** The concept art section of an entity. */
