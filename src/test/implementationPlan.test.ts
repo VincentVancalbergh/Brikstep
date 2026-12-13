@@ -82,7 +82,36 @@ describe("implementation plan with grouping entities", () => {
     const [group, bat] = ["entity-enemies", "entity-bat"].map(id => readPlan(plan).find(e => e.id === id)!.block);
     assert.match(group, /grouping entry/);
     assert.doesNotMatch(group, /test room/);
-    assert.match(bat, /a 3D entity/);
+    assert.match(bat, /one 3D mesh/);
     assert.match(bat, /test room/);
+  });
+});
+
+describe("implementation plan with 3D parts", () => {
+  const entity = (id: string, name: string, visualType: any, parentId?: string) =>
+    ({ id, name, parentId, visualType, description: "", visualHints: [], animations: [], soundEffects: [], mechanics: {} });
+
+  it("merges the parts of a 3D entity in their order and attaches those of a Composite 3D one in the engine", () => {
+    const doc = createEmptyDesign();
+    doc.engine = "Godot";
+    doc.entities = [
+      entity("knight", "Knight", "3D"),
+      entity("body", "Body", "3D", "knight"),
+      entity("armour", "Armour", "Composite 3D", "knight"),
+      entity("plates", "Plates", "3D", "armour"),
+      entity("cape", "Cape", "Cloth", "knight"),
+      entity("shadow", "Shadow", "Vector", "knight"),
+    ];
+    const blocks = readPlan(proposePlan(doc, "game.gdd.md", "2026-12-13"));
+    const block = (id: string) => blocks.find(e => e.id === `entity-${id}`)!.block;
+    assert.match(block("knight"), /merged from its parts, in this order: 1\. Body, 2\. Armour, 3\. Cape/);
+    assert.match(block("knight"), /Put what Shadow share here/);
+    assert.match(block("body"), /part 1 of 3 of Knight's mesh/);
+    assert.match(block("body"), /carries the base skeleton/);
+    assert.match(block("cape"), /part 3 of 3.*\(Body, Armour\)/);
+    assert.match(block("cape"), /SoftBody3D/);
+    assert.match(block("armour"), /attached to each other in the engine, in this order: 1\. Plates/);
+    assert.match(block("armour"), /Skeleton3D/);
+    assert.match(block("shadow"), /as a kind of Knight/);
   });
 });

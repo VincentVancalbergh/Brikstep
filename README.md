@@ -181,7 +181,12 @@ The Game Design UI provides the core definition of the game. It opens in the cen
   - Name
   - Description
   - Visual hints
-  - Type: None, 3D, 2D sprite using image to video, 2D sprite using Base Character + Posing, Vector based, skeletal sprite. None is for grouping entries (such as "Enemies") that place entities in a hierarchy without being something to generate: they are left out of the concept art and texturing tabs, and the implementation plan builds them as a shared base instead of something placed in the game.
+  - Type: None, 3D, Composite 3D, Cloth, 2D sprite using image to video, 2D sprite using Base Character + Posing, Vector based, skeletal sprite. None is for grouping entries (such as "Enemies") that place entities in a hierarchy without being something to generate: they are left out of the concept art and texturing tabs, and the implementation plan builds them as a shared base instead of something placed in the game.
+    - 3D: one mesh. When a 3D entity has 3D entities inside it (3D, Composite 3D or Cloth), those are its parts, generated separately, and its final mesh is the parts merged into one.
+    - Composite 3D: several meshes, its parts, that stay separate and are attached to each other in the engine (Godot: meshes sharing one Skeleton3D; Unity: SkinnedMeshRenderers sharing one bones array; Unreal: Leader Pose Component; Three.js: SkinnedMeshes bound to one Skeleton).
+    - Cloth: a single-layer mesh for cloth physics (Godot: SoftBody3D; Unity: the Cloth component; Unreal: Chaos Cloth).
+    - The order of the parts decides how the skeletons are attached: the first part carries the base skeleton, and each next part attaches to the skeleton built so far. A part is a piece of its parent, not a kind of it, so a base entry whose children are kinds of it (such as "Monsters") is None, not 3D.
+    - Each part goes through the concept art workflow on its own; its prompt says it is a part, and a Cloth prompt asks for one thin layer of fabric. The implementation plan says how to merge or attach the parts, and how to simulate cloth, for the chosen engine.
   - Animations
   - Sound effects
   - Mechanics, such as HP, mana, or faction reputation
@@ -202,7 +207,7 @@ The Game Design UI provides the core definition of the game. It opens in the cen
     - **Name:** a short name for the file. When a file is chosen for a row without a name, the row gets the file's name.
     - **Type:** what the file is. The drop-down suggests the types the generation workflows use, and any other word works too:
       - every item: Prompt, Concept, Cropped Concept;
-      - 3D entities: T-Pose, Very High-Poly Model, High-Poly Model, Low-Poly Model, Texture, Normal Map;
+      - 3D, Composite 3D and Cloth entities: T-Pose, Very High-Poly Model, High-Poly Model, Low-Poly Model, Texture, Normal Map;
       - 2D entities (the 2D sprite, vector and skeletal sprite types): Base Sprite, End Sprite, Sprite Sheet;
       - entities without a type, and grouping entities (None): both the 3D and the 2D types;
       - levels: Level File, Material, Music;

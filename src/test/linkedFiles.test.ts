@@ -56,6 +56,8 @@ describe("file types", () => {
     assert.deepEqual(fileTypesFor("ui"), [...FILE_TYPES.all, ...FILE_TYPES.ui]);
     assert.deepEqual(fileTypesFor("levels"), [...FILE_TYPES.all, ...FILE_TYPES.level]);
     assert.deepEqual(fileTypesFor("entities", "3D"), [...FILE_TYPES.all, ...FILE_TYPES.entity3d]);
+    assert.deepEqual(fileTypesFor("entities", "Cloth"), [...FILE_TYPES.all, ...FILE_TYPES.entity3d]);
+    assert.deepEqual(fileTypesFor("entities", "Composite 3D"), [...FILE_TYPES.all, ...FILE_TYPES.entity3d]);
     assert.deepEqual(fileTypesFor("entities", "2D sprite (image to video)"), [...FILE_TYPES.all, ...FILE_TYPES.entity2d]);
     assert.deepEqual(fileTypesFor("entities"), [...FILE_TYPES.all, ...FILE_TYPES.entity3d, ...FILE_TYPES.entity2d], "type not chosen yet: both");
   });

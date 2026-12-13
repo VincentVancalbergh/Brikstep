@@ -161,6 +161,7 @@ A level is any place: a world, a continent, a city, a house, a room... Places in
 Every character, enemy, item and object.
 
 - Properties (only these): \`ID\`, \`Parent\`, \`Type\`. The type must be one of: ${VISUAL_TYPES.map(v => `\`${v}\``).join(', ')}. \`None\` marks a grouping entry (such as "Enemies") that is never generated and only holds what the entities inside it share. Older files call the Type \`Visual type\`; Brikstep still reads that and writes \`Type\`.
+- 3D types: \`3D\` is one mesh; \`Composite 3D\` is several meshes that stay separate and are attached to each other in the engine; \`Cloth\` is a single-layer mesh the engine simulates as cloth. The \`3D\`, \`Composite 3D\` and \`Cloth\` entities directly inside a \`3D\` or \`Composite 3D\` entity are its parts, not kinds of it: a \`3D\` entity's final mesh is its parts merged into one, a \`Composite 3D\` entity's look is its parts attached in the engine. The parts' order matters: the first part carries the base skeleton and each next part attaches to the skeleton built so far. So a base entry whose children are kinds of it (such as "Monsters" holding "Wolf" and "Skeleton") must be \`None\`, not \`3D\`.
 - Sub-headings, in this order: \`#### Description\` (free text), \`#### Visual hints\`, \`#### Animations\`, \`#### Sound effects\` (lists), \`#### Mechanics\` (\`- name: value\` bullets; numbers are written plainly, such as \`- HP: 100\`).
 - An entity inherits the mechanics of its parents and overrides one by giving it again.
 - \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
@@ -172,7 +173,7 @@ Every character, enemy, item and object.
 A UI element, level or entity can list files made for it (for example concept images or models made before the project used Brikstep) under \`#### Files\`, one bullet each: \`- [name](path) (type)\`, such as \`- [Front view](assets/slime/front.png) (Concept)\`.
 
 - The path is relative to the design document's folder, with forward slashes (\`../art/logo.png\` is fine); only a file on another drive gets a full path. A path with spaces or brackets is wrapped in \`<...>\`: \`[Old model](<art/old slime.blend>)\`.
-- The type is free words, usually one the generation workflows use: ${FILE_TYPES.all.join(', ')} for every item; ${FILE_TYPES.entity3d.join(', ')} for 3D entities; ${FILE_TYPES.entity2d.join(', ')} for 2D entities; ${FILE_TYPES.level.join(', ')} for levels; ${FILE_TYPES.ui.join(', ')} for UI elements. \`(type)\` may be left out.
+- The type is free words, usually one the generation workflows use: ${FILE_TYPES.all.join(', ')} for every item; ${FILE_TYPES.entity3d.join(', ')} for 3D, Composite 3D and Cloth entities; ${FILE_TYPES.entity2d.join(', ')} for 2D entities; ${FILE_TYPES.level.join(', ')} for levels; ${FILE_TYPES.ui.join(', ')} for UI elements. \`(type)\` may be left out.
 - The name may be empty (\`[]\`); \`[\` and \`]\` inside it are written \`\\[\` and \`\\]\`.
 - When the user asks to link existing files, check that each file exists before listing it.
 

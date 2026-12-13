@@ -19,7 +19,7 @@
  */
 
 import {
-  DesignDocument, Entity, Level, UiElement, effectiveMechanics, isGenerated, effectiveMusic, effectiveProperties, slug,
+  DesignDocument, Entity, Level, UiElement, effectiveMechanics, isGenerated, meshParts, assemblyOf, effectiveMusic, effectiveProperties, slug,
 } from '../model/designDocument';
 import { chainOf, depthFirst } from '../model/tree';
 import { serializeEntity, serializeLevel, serializeUiElement } from '../gdd/markdown';
@@ -71,6 +71,10 @@ interface EngineProfile {
   runCommand: string;
   gitignore: string;
   layout: string[];
+  /** How to attach the separate meshes of a Composite 3D entity to each other. */
+  attachMeshes: string;
+  /** How to simulate a Cloth entity. */
+  cloth: string;
 }
 
 const ENGINES: { match: RegExp; profile: EngineProfile }[] = [
@@ -83,6 +87,8 @@ const ENGINES: { match: RegExp; profile: EngineProfile }[] = [
       runCommand: 'godot --path .',
       gitignore: 'the .godot/ folder and export output',
       layout: ['scenes/ - one scene per level, entity and UI element', 'scripts/ - the code', 'data/ - values from the design document (JSON)', 'assets/ - generated assets (Brikstep writes assets/<entity id>/)', 'tests/ - GUT tests'],
+      attachMeshes: 'put each part\'s MeshInstance3D under the first part\'s Skeleton3D (its skeleton path pointing there), so they share one skeleton; a rigid part without bones goes under a BoneAttachment3D',
+      cloth: 'a SoftBody3D with the cloth mesh, its edge vertices pinned (pinned points) to a BoneAttachment3D of what it hangs from',
     },
   },
   {
@@ -94,6 +100,8 @@ const ENGINES: { match: RegExp; profile: EngineProfile }[] = [
       runCommand: 'open the project in the Unity editor and press Play',
       gitignore: 'Library/, Temp/, Obj/, Build/, Logs/ and UserSettings/',
       layout: ['Assets/Scenes/ - one scene per level', 'Assets/Scripts/ - the code', 'Assets/Prefabs/ - one prefab per entity and UI element', 'Assets/Data/ - values from the design document', 'Assets/Tests/EditMode and Assets/Tests/PlayMode - tests'],
+      attachMeshes: 'give each part\'s SkinnedMeshRenderer the bones array and root bone of the first part (matched by bone name), so they share one skeleton; a rigid part without bones is parented to a bone\'s transform',
+      cloth: 'the Cloth component on the part\'s SkinnedMeshRenderer, with its constraints painted so the vertices where it is attached do not move',
     },
   },
   {
@@ -105,6 +113,8 @@ const ENGINES: { match: RegExp; profile: EngineProfile }[] = [
       runCommand: 'open the project in the Unreal editor and press Play',
       gitignore: 'Binaries/, Intermediate/, Saved/, DerivedDataCache/ (use Git LFS for .uasset and .umap files)',
       layout: ['Source/<Project>/ - C++ code, with a Tests/ folder', 'Content/Maps/ - one map per level', 'Content/Blueprints/ - one Blueprint per entity and UI element', 'Content/Data/ - Data Tables with values from the design document'],
+      attachMeshes: 'add a Skeletal Mesh Component per part and make it follow the first part with Set Leader Pose Component (Copy Pose From Mesh when the skeletons differ); a rigid part without bones is attached to a socket',
+      cloth: 'Chaos Cloth: create clothing data on the part\'s skeletal mesh and paint its Max Distance to 0 where it is attached',
     },
   },
   {
@@ -116,6 +126,8 @@ const ENGINES: { match: RegExp; profile: EngineProfile }[] = [
       runCommand: 'npm run dev',
       gitignore: 'node_modules/ and dist/',
       layout: ['src/ - the code, one module per system, entity kind and UI element', 'src/data/ - values from the design document (JSON)', 'public/assets/ - generated assets', 'tests/ - Vitest tests'],
+      attachMeshes: 'bind each part\'s SkinnedMesh to the first part\'s Skeleton (mesh.bind(skeleton)), so they share one skeleton; a rigid part without bones is added as a child of a bone',
+      cloth: 'Three.js has no cloth of its own: a small Verlet cloth over the mesh\'s vertices (or a physics library with soft bodies), its attached vertices following the bones',
     },
   },
 ];
@@ -127,6 +139,8 @@ const GENERIC_ENGINE: EngineProfile = {
   runCommand: '(fill in once the engine is chosen)',
   gitignore: 'the engine\'s generated and cache folders',
   layout: ['a folder for scenes or levels', 'a folder for code', 'data/ - values from the design document', 'assets/ - generated assets', 'tests/'],
+  attachMeshes: 'use the engine\'s way to let several meshes share one skeleton (or attach a rigid mesh to a bone)',
+  cloth: 'use the engine\'s cloth or soft-body simulation, with the vertices where it is attached pinned',
 };
 
 function engineProfile(engine: string): EngineProfile {
@@ -376,10 +390,16 @@ export function planMilestones(doc: DesignDocument): Milestone[] {
 
 function entityTask(doc: DesignDocument, entity: Entity, systemIds: string[]): PlanTask {
   const parent = entity.parentId ? doc.entities.find(e => e.id === entity.parentId) : undefined;
-  const children = doc.entities.filter(e => e.parentId === entity.id);
+  // A 3D part (see meshParts) is a piece of its parent's mesh, not a kind of its parent.
+  const assembly = assemblyOf(doc, entity);
+  const parts = meshParts(doc, entity);
+  const children = doc.entities.filter(e => e.parentId === entity.id && !parts.includes(e));
   const mechanics = Object.entries(effectiveMechanics(doc, entity.id)).map(([k, v]) => `${k}: ${v}`);
   const steps: string[] = [];
-  if (parent) {
+  if (assembly) {
+    const all = meshParts(doc, assembly);
+    steps.push(`It is part ${all.indexOf(entity) + 1} of ${all.length} of ${assembly.name}'s ${assembly.visualType === 'Composite 3D' ? 'meshes' : 'mesh'}, not a kind of ${assembly.name}: ${all.indexOf(entity) === 0 ? 'it carries the base skeleton the other parts attach to' : `its skeleton attaches to the skeleton of the parts before it (${all.slice(0, all.indexOf(entity)).map(p => p.name).join(', ')})`}.`);
+  } else if (parent) {
     steps.push(`Build it on ${parent.name}: reuse what ${parent.name} has, and only add or change what is different.`);
   }
   if (children.length > 0) {
@@ -389,18 +409,19 @@ function entityTask(doc: DesignDocument, entity: Entity, systemIds: string[]): P
   if (!shown) {
     steps.push('Its type is None: it is a grouping entry that never appears in the game by itself and has no look. Build it as the shared base (a base class, scene or prefab) that the entities inside it use.');
   } else {
-    steps.push(`Its look: ${entity.visualType ? `a ${entity.visualType} entity` : 'see its type'}, through the asset loader (a placeholder until Brikstep generates it).`);
+    steps.push(...lookSteps(doc, entity, parts));
   }
   steps.push(mechanics.length > 0 ? `Its mechanics, read from the data files: ${mechanics.join('; ')}.` : shown ? 'It has no mechanics: build only its look and behaviour from the description.' : 'It has no mechanics: build only the behaviour its description gives the entities inside it.');
   if (entity.animations.length > 0) { steps.push(`Animation states${shown ? ' (placeholders for now)' : ' the entities inside it share'}: ${entity.animations.join(', ')}.`); }
   if (entity.soundEffects.length > 0) { steps.push(`Sound effects through the asset loader: ${entity.soundEffects.join(', ')}.`); }
-  if (shown) { steps.push('Place one in the test room so it can be tried.'); }
+  if (assembly) { steps.push(`Add it to ${assembly.name} and check ${assembly.name} in the test room.`); }
+  else if (shown) { steps.push('Place one in the test room so it can be tried.'); }
   return {
     id: `entity-${entity.id}`,
     title: `Entity: ${entity.name}`,
     dependsOn: [parent ? `entity-${parent.id}` : 'core-loop', ...(parent ? [] : systemIds)],
     read: [{ entity: entity.id }],
-    goal: `${entity.name} works in the game as the design document describes it${parent ? `, as a kind of ${parent.name}` : ''}.`,
+    goal: `${entity.name} works in the game as the design document describes it${assembly ? `, as a part of ${assembly.name}` : parent ? `, as a kind of ${parent.name}` : ''}.`,
     steps,
     doneWhen: shown ? [
       mechanics.length > 0 ? 'Tests check its mechanics (for example taking damage, its speed, what it does when its value runs out).' : 'A test creates it and checks it appears.',
@@ -409,6 +430,32 @@ function entityTask(doc: DesignDocument, entity: Entity, systemIds: string[]): P
       mechanics.length > 0 ? 'Tests check the shared mechanics through a small test entity built on it.' : 'A test builds a small test entity on it.',
     ],
   };
+}
+
+/** The steps about an entity's look, which depend on its type and its 3D parts. */
+function lookSteps(doc: DesignDocument, entity: Entity, parts: Entity[]): string[] {
+  const engine = engineProfile(doc.engine);
+  const loader = 'through the asset loader (a placeholder until Brikstep generates it)';
+  const order = parts.map((p, i) => `${i + 1}. ${p.name}`).join(', ');
+  switch (entity.visualType) {
+    case '3D':
+      return parts.length === 0 ? [`Its look: one 3D mesh, ${loader}.`] : [
+        `Its look: one 3D mesh merged from its parts, in this order: ${order}. The first part carries the base skeleton; each next part's skeleton is joined to the skeleton built so far.`,
+        'Merge the parts\' files into one mesh with one skeleton before it goes into the engine (for example with a Blender script kept in the repository), and load the merged mesh ' + loader + '. Until the parts exist, show a placeholder.',
+      ];
+    case 'Composite 3D':
+      return parts.length === 0 ? [`Its look: several meshes attached in the engine, but it has no 3D parts yet. Show a placeholder ${loader}, and write under Questions that its parts are missing.`] : [
+        `Its look: several separate meshes, attached to each other in the engine, in this order: ${order}. The first part carries the base skeleton; each next part attaches to the skeleton built so far.`,
+        `Load each part ${loader} and attach them: ${engine.attachMeshes}.`,
+      ];
+    case 'Cloth':
+      return [
+        `Its look: a single-layer mesh (one sheet of faces, no thickness) simulated as cloth, ${loader}.`,
+        `Simulate it: ${engine.cloth}.`,
+      ];
+    default:
+      return [`Its look: ${entity.visualType ? `a ${entity.visualType} entity` : 'see its type'}, ${loader}.`];
+  }
 }
 
 function levelTask(doc: DesignDocument, level: Level): PlanTask {

@@ -117,7 +117,7 @@ export const FILE_TYPES = {
 export function fileTypesFor(tree: 'ui' | 'levels' | 'entities', visualType?: string): string[] {
   const own: readonly string[][] = tree === 'ui' ? [[...FILE_TYPES.ui]]
     : tree === 'levels' ? [[...FILE_TYPES.level]]
-    : visualType === '3D' ? [[...FILE_TYPES.entity3d]]
+    : isMeshType(visualType) ? [[...FILE_TYPES.entity3d]]
     : visualType && visualType !== NO_VISUAL ? [[...FILE_TYPES.entity2d]]
     : [[...FILE_TYPES.entity3d], [...FILE_TYPES.entity2d]];
   return [...FILE_TYPES.all, ...own.flat()];
@@ -186,6 +186,8 @@ export interface Entity {
 export const VISUAL_TYPES = [
   'None',
   '3D',
+  'Composite 3D',
+  'Cloth',
   '2D sprite (image to video)',
   '2D sprite (base character and posing)',
   'Vector',
@@ -201,6 +203,36 @@ export const NO_VISUAL = 'None';
 /** True for an entity that is generated (its type is not None). */
 export function isGenerated(entity: { visualType?: string }): boolean {
   return entity.visualType !== NO_VISUAL;
+}
+
+/**
+ * The 3D types. "3D" is one mesh; when it has 3D entities inside it, those are its parts and its
+ * final mesh is the parts merged into one. "Composite 3D" is several meshes (its parts) that stay
+ * separate and are attached to each other in the engine. "Cloth" is a single-layer mesh that the
+ * engine simulates as cloth.
+ */
+export const MESH_TYPES = ['3D', 'Composite 3D', 'Cloth'] as const;
+
+/** True for the 3D types (see MESH_TYPES). */
+export function isMeshType(visualType?: string): boolean {
+  return (MESH_TYPES as readonly string[]).includes(visualType ?? '');
+}
+
+/**
+ * The parts of a 3D or Composite 3D entity: the entities directly inside it that have a 3D type,
+ * in their order in the tree. The order decides how the skeletons are attached: the first part
+ * carries the base skeleton, and each next part is attached to the skeleton built so far. Other
+ * entities (and entities inside a Cloth or a 2D entity) are not parts but kinds of their parent.
+ */
+export function meshParts(doc: DesignDocument, entity: Entity): Entity[] {
+  if (entity.visualType !== '3D' && entity.visualType !== 'Composite 3D') { return []; }
+  return doc.entities.filter(e => e.parentId === entity.id && isMeshType(e.visualType));
+}
+
+/** The entity whose mesh this entity is a part of, if any (see meshParts). */
+export function assemblyOf(doc: DesignDocument, entity: Entity): Entity | undefined {
+  const parent = entity.parentId ? doc.entities.find(e => e.id === entity.parentId) : undefined;
+  return parent && meshParts(doc, parent).includes(entity) ? parent : undefined;
 }
 
 /** One of the VISUAL_TYPES. `typeof VISUAL_TYPES[number]` means "any value in that list". */

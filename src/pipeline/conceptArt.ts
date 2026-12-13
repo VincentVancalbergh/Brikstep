@@ -13,7 +13,7 @@
  * file system makes it easy to test.
  */
 
-import { Choice, ConceptArtState, CropArea, DesignDocument, Entity, LinkedFile, isGenerated } from '../model/designDocument';
+import { Choice, ConceptArtState, CropArea, DesignDocument, Entity, LinkedFile, isGenerated, assemblyOf, meshParts } from '../model/designDocument';
 import { AiError } from '../errors';
 
 /** The steps that produce options. The crop step is done by hand, so it is not in this list. */
@@ -175,6 +175,9 @@ export function notReadyReason(entity: Entity, step: GeneratedStep): string | un
 export function buildPromptRequest(entity: Entity, design: DesignDocument): string {
   // `when(condition, text)` gives the text only when the field is filled in, so empty fields leave no line.
   const when = (value: unknown, text: string): string[] => (value ? [text] : []);
+  // A 3D part (see meshParts) is drawn on its own; a mesh made of parts names them.
+  const assembly = assemblyOf(design, entity);
+  const parts = meshParts(design, entity);
   return [
     'Write one image-generation prompt for concept art of a single game character or object.',
     'Show the full body, centred, on a plain light grey background, in a consistent stylized game-art style.',
@@ -187,6 +190,9 @@ export function buildPromptRequest(entity: Entity, design: DesignDocument): stri
     ...when(entity.description, `Description: ${entity.description}`),
     ...when(entity.visualHints.length, `Visual hints: ${entity.visualHints.join(', ')}`),
     ...when(entity.visualType, `Type: ${entity.visualType}`),
+    ...when(assembly, `It is one part of ${assembly?.name}: show only this part, on its own.`),
+    ...when(parts.length, `It is made of these parts: ${parts.map(p => p.name).join(', ')}.`),
+    ...when(entity.visualType === 'Cloth', 'It is cloth: show it as one thin layer of fabric, laid out so its whole shape is visible.'),
     '',
     'Reply with the prompt only, as one paragraph of at most 60 words, without quotes or explanation.',
   ].join('\n');

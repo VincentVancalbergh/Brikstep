@@ -176,7 +176,7 @@ function presetSource(name: string): PresetSource {
             soundEffects: ["sword swing", "dodge", "spell cast"],
             mechanics: { HP: 100, mana: 50, strength: 10, level: 1 }
           }),
-          entity("monster", "Monster", "3D", "Base for all monsters; drops experience and loot when defeated.", {
+          entity("monster", "Monster", "None", "Base for all monsters; drops experience and loot when defeated.", {
             mechanics: { HP: 40, damage: 8, experience: 10 }
           }),
           entity("skeleton", "Skeleton warrior", "3D", "Slow but hits hard; reassembles once unless finished with fire.", {
@@ -382,7 +382,7 @@ function presetSource(name: string): PresetSource {
             soundEffects: ["footsteps", "jump", "crash"],
             mechanics: { lanes: 3, startSpeed: 10, maxSpeed: 25 }
           }),
-          entity("obstacle", "Obstacle", "3D", "Base for things to avoid; touching one ends the run.", {
+          entity("obstacle", "Obstacle", "None", "Base for things to avoid; touching one ends the run.", {
             mechanics: { endsRun: 1 }
           }),
           entity("barrier", "Low barrier", "3D", "Blocks one lane at knee height; jump over it.", {
@@ -539,7 +539,7 @@ function presetSource(name: string): PresetSource {
           level("Mission 2: The River Crossing", "Tense strings", ["West bank", "Bridge", "East bank"]),
         ],
         entities: [
-          entity("unit", "Unit", "3D", "Base for all trainable units.", {
+          entity("unit", "Unit", "None", "Base for all trainable units.", {
             mechanics: { HP: 50, cost: 50 }
           }),
           entity("worker", "Peasant", "3D", "Gathers gold and wood and constructs buildings.", {
@@ -643,7 +643,7 @@ function presetSource(name: string): PresetSource {
           level("Junkyard", "Gritty rock", ["Crusher", "Scrap towers"]),
         ],
         entities: [
-          entity("hero", "Hero", "3D", "Base for all playable heroes.", {
+          entity("hero", "Hero", "None", "Base for all playable heroes.", {
             mechanics: { HP: 200, speed: 6, respawnSeconds: 5 }
           }),
           entity("brawler", "Brawler", "3D", "A tough close-range fighter who charges into groups.", {
@@ -700,7 +700,7 @@ function presetSource(name: string): PresetSource {
             soundEffects: ["footsteps", "level up"],
             mechanics: { HP: 100, mana: 100, level: 1 }
           }),
-          entity("npc", "Townsperson", "3D", "Base for non-player characters in towns.", {
+          entity("npc", "Townsperson", "None", "Base for non-player characters in towns.", {
             mechanics: { interactable: 1 }
           }),
           entity("quest-giver", "Quest giver", "3D", "Offers quests, marked by a floating symbol.", {

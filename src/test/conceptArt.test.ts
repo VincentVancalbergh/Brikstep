@@ -72,6 +72,19 @@ describe('prompt generation', () => {
     assert.match(request, /Reply with the prompt only/);
   });
 
+  // Protects that a 3D part is drawn on its own, a mesh names its parts, and cloth is drawn as one layer.
+  it('says when the entity is a 3D part, is made of parts or is cloth', () => {
+    const design = createEmptyDesign();
+    const whole = { ...knight(), visualType: '3D' as const };
+    const cape = { ...knight(), id: 'cape', name: 'Cape', parentId: whole.id, visualType: 'Cloth' as const };
+    design.entities = [whole, cape];
+    assert.match(buildPromptRequest(whole, design), /made of these parts: Cape/);
+    const request = buildPromptRequest(cape, design);
+    assert.match(request, /one part of Knight: show only this part/);
+    assert.match(request, /one thin layer of fabric/);
+    assert.doesNotMatch(request, /made of these parts/);
+  });
+
   // Protects against storing model chatter or a failed reply as a prompt.
   it('cleans replies and rejects unusable ones', () => {
     assert.equal(cleanPrompt('Prompt: "a knight in shining armour, full body"\n'), 'a knight in shining armour, full body');
