@@ -269,6 +269,12 @@ Brikstep takes a written description of a character, entity, level or level area
 3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied. When chosing they must crop the concept art to the figure to be used as base for the next step.
 4. **Concept art to T-pose:** for the chosen concept, the background is removed and the figure is turned into a T-pose reference (suggested Qwen-Image-Edit (2509 release, fp8)).
 
+- **Linked files:** files linked in an entity's Files list (see Tree editing) are offered as options of the steps they fit, after the generated ones and marked "linked", so work made before Brikstep is used instead of generated again:
+  - a **Prompt** file (a short text file) is a prompt option, showing the text in the file;
+  - a **Concept** or **Cropped Concept** is a concept image option;
+  - a **T-Pose** is a T-pose option.
+  - Choosing a linked option adds it to the entity's results in the design document (with its location as linked), so the next steps use it like a generated one. A Cropped Concept already shows only the figure, so choosing it sets the crop to the whole image. The crop dialog also has a *Whole image* button.
+
 ## Concept-art-to-3D-model pipeline
 
 Similar UI to the concept art pipeline
@@ -280,7 +286,7 @@ Similar UI to the concept art pipeline
 
 The Texturing workflow gives a 3D model new textures painted from a reference picture. It works on any model: one made by the 3D pipeline, an earlier texturing result (to texture it again), or any model file in the project.
 
-1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder.
+1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder. Files linked in the entity's Files list are offered too: its Low-Poly, High-Poly and Very High-Poly Models first in the model list (the first one is picked by default), and its T-Pose, Cropped Concept and Concept files as pictures (used by default when the entity has no chosen T-pose or concept image).
 2. **Options:** each option is one run of the workflow with a new seed. Brikstep uploads the model and the picture to ComfyUI and saves every result as `assets/<entity id>/textured-<time>-<seed>.glb` (`assets/textured/` without an entity).
 3. **Results:** the textured models are listed in the tab, where each can be opened in the computer's 3D viewer, shown in its folder, or textured again.
 
@@ -380,7 +386,7 @@ The Development item in the side bar proposes an implementation plan from the de
   - Finish: using the generated assets, a full playthrough (bugs found become new tasks), and a build.
 - **Tasks:** each has an ID, a Status (`to do`, `done` or `blocked`), what it depends on, a goal, the parts of the design document to read, numbered steps with the values that matter (such as the mechanics an entity inherits) and "Done when" checks.
 - **Proposing again:** after the design document changed, the plan can be proposed again. Tasks are matched by their ID (made from the ID of the entity, level or UI element, so a task whose item got a new ID starts again as to do), so each task's status and notes, the filled-in project facts, tasks added under "Added tasks", and the Questions and Notes sections are kept.
-- **Task prompts:** *Copy the prompt for the next task* puts a ready prompt on the clipboard for the first task that is to do and whose dependencies are done: the guidelines, the project facts, the task, and the parts of the design document it needs (an entity with the entities it inherits from), so the model needs nothing else. Any other task can be picked too.
+- **Task prompts:** *Copy the prompt for the next task* puts a ready prompt on the clipboard for the first task that is to do and whose dependencies are done: the guidelines, the project facts, the task, and the parts of the design document it needs (an entity with the entities it inherits from), so the model needs nothing else. Those parts include the item's linked files, and the prompt tells the model to use them instead of placeholders; the asset loader task also reads them. Any other task can be picked too.
 - **Skills:** the brikstep-workflows skill (see Skills for AI assistants) tells an assistant how to work on the plan and keep its layout.
 It will create procedurally generated placeholder assets to be used if actual assets are not available. As the asset pipelines are run, the game will prefer the outputs of these at runtime.
 

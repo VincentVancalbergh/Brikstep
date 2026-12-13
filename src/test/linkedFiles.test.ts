@@ -9,6 +9,7 @@ import { join } from "path";
 import { createEmptyDesign, changeId, fileTypesFor, FILE_TYPES, LinkedFile } from "../model/designDocument";
 import { parseGdd, serializeGdd } from "../gdd/markdown";
 import { storedPath, fullPath, nameOfFile, missingFiles } from "../linkedFiles";
+import { stepOptions, chooseOption, notReadyReason } from "../pipeline/conceptArt";
 
 const FILES: LinkedFile[] = [
   { name: "Front view", type: "Concept", path: "assets/slime/front.png" },
@@ -76,5 +77,40 @@ describe("linked file paths", () => {
     writeFileSync(join(folder, "assets", "slime", "front.png"), "");
     const missing = await missingFiles(join(folder, "game.gdd.md"), sample());
     assert.deepEqual(missing, ["../art/old slime (final).blend"]);
+  });
+});
+
+describe("linked files in the concept art pipeline", () => {
+  function bat() {
+    return {
+      id: "bat", name: "Bat", description: "", visualHints: [], animations: [], soundEffects: [], mechanics: {}, visualType: "3D" as const,
+      conceptArt: { prompts: [{ value: "a bat", chosen: true }], conceptImages: [{ value: "assets/bat/concept-1.png", chosen: true }], tPoses: [] },
+      files: [
+        { name: "Old concept", type: "concept", path: "../art/bat.png" },
+        { name: "Cut out", type: "Cropped Concept", path: "../art/bat-cut.png" },
+        { name: "Prompt", type: "Prompt", path: "prompt.txt" },
+        { name: "Pose", type: "T-Pose", path: "" },
+      ],
+    };
+  }
+
+  it("offers linked files after the results, without repeating one", () => {
+    const entity = bat();
+    const options = stepOptions(entity, "conceptImages");
+    assert.deepEqual(options.map(o => [o.value, o.chosen, o.linked?.name ?? ""]),
+      [["assets/bat/concept-1.png", true, ""], ["../art/bat.png", false, "Old concept"], ["../art/bat-cut.png", false, "Cut out"]]);
+    assert.deepEqual(stepOptions(entity, "tPoses"), [], "a linked file without a location is not offered");
+    assert.deepEqual(stepOptions(entity, "prompts", new Map([["prompt.txt", "a spooky bat"]])).map(o => o.value), ["a bat", "a spooky bat"]);
+  });
+
+  it("stores a linked file once it is chosen; a Cropped Concept needs no crop", () => {
+    const entity = bat();
+    chooseOption(entity, "conceptImages", 2, undefined, { width: 300, height: 500 });
+    assert.deepEqual(entity.conceptArt.conceptImages.map(c => [c.value, c.chosen]), [["assets/bat/concept-1.png", false], ["../art/bat-cut.png", true]]);
+    assert.deepEqual((entity.conceptArt as { crop?: unknown }).crop, { x: 0, y: 0, width: 300, height: 500 });
+    assert.equal(notReadyReason(entity, "tPoses"), undefined, "ready for the T-pose step");
+    chooseOption(entity, "conceptImages", stepOptions(entity, "conceptImages").findIndex(o => o.value === "../art/bat.png"));
+    assert.equal((entity.conceptArt as { crop?: unknown }).crop, undefined, "a plain Concept still needs cropping");
+    assert.equal(stepOptions(entity, "conceptImages").length, 3, "chosen files are not offered twice");
   });
 });

@@ -251,8 +251,9 @@ Per entity, the design document keeps the pipeline's results under \`#### Concep
 \`\`\`
 
 - **Prompts** are the image prompts the next step uses. You can help here: write better prompts as new \`- [ ] ...\` items (one line each), or tick the one to use with \`[x]\`. At most one item per list is ticked.
-- **Concept images** and **T-poses** list files Brikstep generated. Only tick or untick them (\`[x]\` / \`[ ]\`) when the user asks; never add, invent or edit image paths. A path with spaces is written as \`![label](<path with spaces.png>)\`.
+- **Concept images** and **T-poses** list files Brikstep generated, and linked files (from the entity's \`#### Files\`) the user chose in the Concept art tab. Only tick or untick them (\`[x]\` / \`[ ]\`) when the user asks; never add, invent or edit image paths. A path with spaces is written as \`![label](<path with spaces.png>)\`.
 - **Crop** is the rectangle around the figure in the chosen concept image (x, y, width, height in whole pixels); the T-pose step starts from it.
+- To offer an existing picture or prompt to the pipeline, link it under the entity's \`#### Files\` with the type Concept, Cropped Concept, T-Pose or Prompt (a text file holding the prompt); the Concept art tab then offers it as an option.
 - A good prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
 
 ## Implementation plan (building the game)

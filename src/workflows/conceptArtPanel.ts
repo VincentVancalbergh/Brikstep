@@ -22,9 +22,11 @@ import { ConceptFromWebview, ConceptToWebview, ConceptEntityView, ConceptStepId,
 import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
 import {
-  ensureState, addChoice, choose, chooseConceptImage, chosenValue, setCrop, notReadyReason,
-  buildPromptRequest, cleanPrompt, CONCEPT_STEPS,
+  ensureState, addChoice, chosenValue, setCrop, notReadyReason,
+  buildPromptRequest, cleanPrompt, CONCEPT_STEPS, stepOptions, chooseOption, linkedFilesOf, LINKED_TYPES, StepOption,
 } from '../pipeline/conceptArt';
+import { fullPath } from '../linkedFiles';
+import * as path from 'path';
 import { runBulk } from '../pipeline/bulk';
 import { createBackend, unloadOllamaModels, checkProvider, Backend } from '../ai/operations';
 import { ComfyClient, buildFluxWorkflow, buildTPoseWorkflow } from '../ai/comfyui';
@@ -43,6 +45,10 @@ export class ConceptArtPanel {
 
   private document: vscode.TextDocument | undefined;
   private running = false;
+  /** The text of each linked Prompt file, by its stored path (read when the state is sent). */
+  private promptTexts = new Map<string, string>();
+  /** Folders outside the document's folder that hold linked images, which the webview may show. */
+  private extraRoots: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
 
   /** Opens the tab (or shows it if it is already open). */
@@ -81,6 +87,7 @@ export class ConceptArtPanel {
   private setResourceRoots(): void {
     const roots = [vscode.Uri.joinPath(this.extensionUri, 'out'), vscode.Uri.joinPath(this.extensionUri, 'media')];
     if (this.document) { roots.push(this.folder()); }
+    roots.push(...this.extraRoots.map(f => vscode.Uri.file(f)));
     this.panel.webview.options = { enableScripts: true, localResourceRoots: roots };
   }
 
@@ -104,8 +111,36 @@ export class ConceptArtPanel {
     this.post({ type: 'status', status: { kind, message } });
   }
 
+  /**
+   * Reads the linked Prompt files of every entity (a prompt is short, so larger files are left
+   * out) and notes the folders of linked images outside the document's folder.
+   */
+  private async readLinkedFiles(design: DesignDocument): Promise<void> {
+    const gdd = this.document!.uri.fsPath;
+    const texts = new Map<string, string>();
+    for (const file of design.entities.flatMap(e => linkedFilesOf(e, LINKED_TYPES.prompts))) {
+      try {
+        const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(fullPath(gdd, file.path)));
+        const text = Buffer.from(bytes).toString('utf8').trim().replace(/\s*\n\s*/g, ' ');
+        if (text && bytes.length < 4000) { texts.set(file.path, text); }
+      } catch { /* a missing file is shown in red in the Game Design tab */ }
+    }
+    this.promptTexts = texts;
+    const docFolder = path.dirname(gdd).toLowerCase() + path.sep;
+    const folders = design.entities.flatMap(e => linkedFilesOf(e, [...LINKED_TYPES.conceptImages, ...LINKED_TYPES.tPoses]))
+      .map(f => path.dirname(fullPath(gdd, f.path)))
+      .filter(f => !(f.toLowerCase() + path.sep).startsWith(docFolder));
+    const extra = [...new Set(folders)].sort();
+    if (extra.join('|') !== this.extraRoots.join('|')) {
+      this.extraRoots = extra;
+      this.setResourceRoots();
+    }
+  }
+
   /** Sends the entities and their pipeline results to the webview. */
-  private sendState(): void {
+  private sendState(): void { void this.sendStateAsync(); }
+
+  private async sendStateAsync(): Promise<void> {
     if (!this.document) {
       this.post({ type: 'noDocument', message: 'No design document is open.' });
       return;
@@ -115,6 +150,7 @@ export class ConceptArtPanel {
       this.post({ type: 'noDocument', message: `The design document cannot be read: ${read.error.message}` });
       return;
     }
+    await this.readLinkedFiles(read.design);
     this.post({
       type: 'state',
       documentName: vscode.workspace.asRelativePath(this.document.uri),
@@ -125,20 +161,22 @@ export class ConceptArtPanel {
   }
 
   private entityView(e: Entity): ConceptEntityView {
-    const art = e.conceptArt ?? { prompts: [], conceptImages: [], tPoses: [] };
+    // The options of each step: the results so far, then linked files (Files list) not used yet.
+    const label = (o: StepOption) => o.linked ? `${o.linked.name || path.basename(o.linked.path)} (${o.linked.type})` : undefined;
     // Image paths in the document are relative to its folder; the webview needs a full webview address.
-    const withUri = (c: { value: string; chosen: boolean }): ImageChoice => ({
-      ...c, uri: this.panel.webview.asWebviewUri(vscode.Uri.joinPath(this.folder(), c.value)).toString(),
+    const withUri = (o: StepOption): ImageChoice => ({
+      value: o.value, chosen: o.chosen, linked: label(o),
+      uri: this.panel.webview.asWebviewUri(vscode.Uri.file(fullPath(this.document!.uri.fsPath, o.value))).toString(),
     });
     return {
       id: e.id,
       name: e.name,
       description: e.description,
       visualType: e.visualType,
-      prompts: art.prompts,
-      conceptImages: art.conceptImages.map(withUri),
-      crop: art.crop,
-      tPoses: art.tPoses.map(withUri),
+      prompts: stepOptions(e, 'prompts', this.promptTexts).map(o => ({ value: o.value, chosen: o.chosen, linked: label(o) })),
+      conceptImages: stepOptions(e, 'conceptImages').map(withUri),
+      crop: e.conceptArt?.crop,
+      tPoses: stepOptions(e, 'tPoses').map(withUri),
       notReady: {
         prompts: notReadyReason(e, 'prompts') ?? null,
         conceptImages: notReadyReason(e, 'conceptImages') ?? null,
@@ -165,10 +203,8 @@ export class ConceptArtPanel {
           await this.run(message.step, message.entityIds, Math.min(Math.max(1, message.count), 8));
           break;
         case 'choose':
-          await this.change(message.entityId, e => {
-            const state = ensureState(e);
-            if (message.step === 'conceptImages') { chooseConceptImage(state, message.index); } else { choose(state[message.step], message.index); }
-          });
+          // The index counts the options as the tab shows them, linked files included (stepOptions).
+          await this.change(message.entityId, e => chooseOption(e, message.step, message.index, this.promptTexts, message.imageSize));
           break;
         case 'setCrop':
           await this.change(message.entityId, e => setCrop(ensureState(e), message.crop));
@@ -298,7 +334,8 @@ export class ConceptArtPanel {
     const crop = entity.conceptArt?.crop;
     if (!concept || !crop) { throw new Error(`${entity.name} needs a chosen, cropped concept image.`); }
     // ComfyUI cannot read files from the project, so the concept image is uploaded first.
-    const data = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(this.folder(), concept));
+    // A linked concept image may be outside the document's folder, so its path can be relative or full.
+    const data = await vscode.workspace.fs.readFile(vscode.Uri.file(fullPath(this.document!.uri.fsPath, concept)));
     const uploaded = await comfy.uploadImage(Buffer.from(data), `brikstep-${entityId}-concept.png`);
     const seed = randomSeed();
     // A custom workflow also gets the chosen prompt, for workflows that use the description.

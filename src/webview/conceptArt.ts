@@ -133,7 +133,9 @@ function waiting(entity: ConceptEntityView, step: ConceptStepId): HTMLElement {
 function renderPrompts(entity: ConceptEntityView): HTMLElement {
   if (entity.prompts.length === 0) { return waiting(entity, 'prompts'); }
   return h('div', {}, ...entity.prompts.map((prompt, index) => {
-    const option = h('button', { class: `prompt-option${prompt.chosen ? ' chosen' : ''}`, text: prompt.value, title: 'Click to choose, double-click to edit' });
+    const option = h('button', { class: `prompt-option${prompt.chosen ? ' chosen' : ''}`, text: prompt.value,
+      title: prompt.linked ? `From the linked file ${prompt.linked}. Click to choose, double-click to edit` : 'Click to choose, double-click to edit' });
+    if (prompt.linked) { option.prepend(h('span', { class: 'linked-badge', text: 'linked' }), ' '); }
     option.addEventListener('click', () => { if (!prompt.chosen) { send({ type: 'choose', entityId: entity.id, step: 'prompts', index }); } });
     option.addEventListener('dblclick', () => {
       // Swap the option for a text box; Enter or leaving the box saves, Escape cancels.
@@ -160,10 +162,14 @@ function renderPrompts(entity: ConceptEntityView): HTMLElement {
 
 function renderImages(entity: ConceptEntityView, step: 'conceptImages' | 'tPoses', images: ImageChoice[]): HTMLElement {
   if (images.length === 0) { return waiting(entity, step); }
-  return h('div', { class: 'thumbs' }, ...images.map((image, index) =>
-    h('div', { class: `thumb${image.chosen ? ' chosen' : ''}`, title: image.value,
-      on: { click: () => { if (!image.chosen) { send({ type: 'choose', entityId: entity.id, step, index }); } } } },
-      h('img', { attrs: { src: image.uri, alt: `${entity.name} option ${index + 1}` } }))));
+  return h('div', { class: 'thumbs' }, ...images.map((image, index) => {
+    const img = h('img', { attrs: { src: image.uri, alt: `${entity.name} option ${index + 1}` } });
+    // The image's size goes along, so a linked Cropped Concept can be used whole without cropping.
+    const imageSize = () => img.naturalWidth > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : undefined;
+    return h('div', { class: `thumb${image.chosen ? ' chosen' : ''}`, title: image.linked ? `Linked file: ${image.linked}\n${image.value}` : image.value,
+      on: { click: () => { if (!image.chosen) { send({ type: 'choose', entityId: entity.id, step, index, imageSize: imageSize() }); } } } },
+      img, image.linked ? h('span', { class: 'linked-badge', text: 'linked' }) : null);
+  }));
 }
 
 function renderCrop(entity: ConceptEntityView): HTMLElement {
@@ -205,6 +211,8 @@ function openCropDialog(entity: ConceptEntityView, image: ImageChoice): void {
     h('h3', { text: `Crop ${entity.name}` }),
     stage,
     h('div', { class: 'toolbar' }, info, h('span', { class: 'spacer' }),
+      h('button', { class: 'secondary', text: 'Whole image', title: 'Use the whole image, for a picture that already shows only the figure',
+        on: { click: () => { rect = { x: 0, y: 0, width: img.clientWidth, height: img.clientHeight }; draw(); } } }),
       h('button', { class: 'secondary', text: 'Cancel', on: { click: () => overlay.remove() } }), save)));
 
   /** The rectangle in screen pixels, relative to the image's top-left corner. */

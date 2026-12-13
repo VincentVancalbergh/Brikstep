@@ -14,7 +14,7 @@ import { DesignDocument, Entity, isGenerated } from '../model/designDocument';
 import type { TexturingFromWebview, TexturingToWebview, TexturingFile } from '../shared/messages';
 import { chooseDesignDocument, readDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { chosenValue } from '../pipeline/conceptArt';
+import { chosenValue, linkedFilesOf } from '../pipeline/conceptArt';
 import { ComfyClient } from '../ai/comfyui';
 import { IMAGE_EXTENSIONS, MESH_EXTENSIONS } from '../ai/customWorkflow';
 import { unloadOllamaModels } from '../ai/operations';
@@ -23,6 +23,11 @@ import { comfyuiHost, imageOperationSettings, ollamaHost } from '../settings';
 import { workflowProblem, projectFolder } from '../workflowFiles';
 import { chooseImageWorkflow, prepareStep, runStep } from './imageSteps';
 import { log, reportError } from '../report';
+
+/** Linked file types (the entity's Files list) offered as reference pictures, best first. */
+const LINKED_PICTURES = ['T-Pose', 'Cropped Concept', 'Concept'];
+/** Linked file types offered as models to texture, in the order one is picked by default. */
+const LINKED_MODELS = ['Low-Poly Model', 'High-Poly Model', 'Very High-Poly Model'];
 
 /** How long one texturing run may take; texturing renders and paints many views, so it can be slow. */
 const TEXTURE_TIMEOUT_MS = 60 * 60 * 1000;
@@ -158,13 +163,25 @@ export class TexturingPanel {
       [...list].sort((a, b) => Number(b.chosen) - Number(a.chosen)).forEach((c, i) =>
         pictures.push({ path: c.value, label: `${kind} ${i + 1}${c.chosen ? ' (chosen)' : ''}` }));
     }
+    // Then the pictures linked in the entity's Files list.
+    const linkedPictures = LINKED_PICTURES.flatMap(type => entity ? linkedFilesOf(entity, [type]) : []);
+    for (const file of linkedPictures) {
+      if (!pictures.some(p => p.path === file.path)) { pictures.push({ path: file.path, label: `${file.name || file.path} (linked ${file.type})` }); }
+    }
     if (!this.image) {
-      this.image = chosenValue(art?.tPoses) ?? chosenValue(art?.conceptImages) ?? '';
+      this.image = chosenValue(art?.tPoses) ?? chosenValue(art?.conceptImages) ?? linkedPictures[0]?.path ?? '';
     }
     if (this.image && !pictures.some(p => p.path === this.image)) { pictures.unshift({ path: this.image, label: this.image }); }
 
     // 3D models: the files in the entity's assets folder, then whatever was chosen elsewhere.
     const meshes: TexturingFile[] = (await this.filesIn(this.outputFolder(), MESH_EXTENSIONS)).map(path => ({ path, label: path }));
+    // The models linked in the entity's Files list come first: the user linked them on purpose.
+    const linkedModels = LINKED_MODELS.flatMap(type => entity ? linkedFilesOf(entity, [type]) : []);
+    for (const file of [...linkedModels].reverse()) {
+      const at = meshes.findIndex(m => m.path === file.path);
+      if (at >= 0) { meshes.splice(at, 1); }
+      meshes.unshift({ path: file.path, label: `${file.name || file.path} (linked ${file.type})` });
+    }
     if (!this.mesh && meshes.length > 0) { this.mesh = meshes.find(m => !m.path.includes('/textured-'))?.path ?? meshes[0].path; }
     if (this.mesh && !meshes.some(m => m.path === this.mesh)) { meshes.unshift({ path: this.mesh, label: this.mesh }); }
 

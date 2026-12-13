@@ -141,3 +141,7 @@ details.section:not([open]) > summary { margin: 0.6em 0 0; }
 .file-row { display: grid; grid-template-columns: 1fr 1fr 2fr auto auto auto; gap: 4px; align-items: center; }
 .file-row input { width: 100%; box-sizing: border-box; min-width: 0; }
 .file-row.missing input[aria-label='File location'] { border-color: var(--vscode-inputValidation-errorBorder, #be1100); color: var(--vscode-errorForeground); }
+
+/* Marks an option in the Concept art tab that comes from the entity's Files list. */
+.linked-badge { font-size: 0.8em; padding: 0 4px; border-radius: 2px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.thumb .linked-badge { position: absolute; left: 2px; bottom: 2px; }

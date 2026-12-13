@@ -175,6 +175,8 @@ export type ConceptStepId = 'prompts' | 'conceptImages' | 'tPoses';
 /** An image option, with the address the webview can load it from. */
 export interface ImageChoice extends Choice {
   uri: string;
+  /** For an option from the entity's Files list: its name and type, to show in the tab. */
+  linked?: string;
 }
 
 /** One entity as the concept art tab shows it. */
@@ -183,7 +185,8 @@ export interface ConceptEntityView {
   name: string;
   description: string;
   visualType?: VisualType;
-  prompts: Choice[];
+  /** linked: for a prompt from a Prompt file in the entity's Files list, that file's name. */
+  prompts: (Choice & { linked?: string })[];
   conceptImages: ImageChoice[];
   crop?: CropArea;
   tPoses: ImageChoice[];
@@ -204,7 +207,8 @@ export type ConceptFromWebview =
   | { type: 'chooseDocument' }
   /** Run a step for every listed entity; count is the number of options per entity. */
   | { type: 'run'; step: ConceptStepId; entityIds: string[]; count: number }
-  | { type: 'choose'; entityId: string; step: ConceptStepId; index: number }
+  /** imageSize: the chosen image's size in pixels, so a linked Cropped Concept can be used whole. */
+  | { type: 'choose'; entityId: string; step: ConceptStepId; index: number; imageSize?: { width: number; height: number } }
   | { type: 'setCrop'; entityId: string; crop: CropArea }
   | { type: 'editPrompt'; entityId: string; index: number; value: string }
   | { type: 'openGameDesign' };

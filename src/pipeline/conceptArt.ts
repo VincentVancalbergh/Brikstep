@@ -13,7 +13,7 @@
  * file system makes it easy to test.
  */
 
-import { Choice, ConceptArtState, CropArea, DesignDocument, Entity, isGenerated } from '../model/designDocument';
+import { Choice, ConceptArtState, CropArea, DesignDocument, Entity, LinkedFile, isGenerated } from '../model/designDocument';
 import { AiError } from '../errors';
 
 /** The steps that produce options. The crop step is done by hand, so it is not in this list. */
@@ -75,6 +75,82 @@ export function setCrop(state: ConceptArtState, crop: CropArea): void {
   if (rounded.width < 16 || rounded.height < 16) { throw new RangeError('The crop area is too small; drag a larger rectangle around the figure.'); }
   if (!chosenValue(state.conceptImages)) { throw new RangeError('Choose a concept image before cropping.'); }
   state.crop = rounded;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Linked files (the entity's Files list) as options
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The file types of the Files list that can stand in for each step's results: a linked Prompt
+ * file holds a prompt, a Concept or Cropped Concept is a concept image, a T-Pose a T-pose.
+ */
+export const LINKED_TYPES: Record<GeneratedStep, string[]> = {
+  prompts: ['Prompt'],
+  conceptImages: ['Concept', 'Cropped Concept'],
+  tPoses: ['T-Pose'],
+};
+
+/** The entity's linked files of the given types (upper or lower case does not matter) that have a location. */
+export function linkedFilesOf(entity: { files?: LinkedFile[] }, types: string[]): LinkedFile[] {
+  const wanted = types.map(t => t.toLowerCase());
+  return (entity.files ?? []).filter(f => f.path.trim() && wanted.includes(f.type.trim().toLowerCase()));
+}
+
+/** An option of a step as the Concept art tab shows it: a result, or a linked file. */
+export interface StepOption extends Choice {
+  /** For an option that comes from the Files list: that file. */
+  linked?: LinkedFile;
+}
+
+/**
+ * The options of a step: its stored results, then the entity's linked files of the matching
+ * types that are not among them yet. A linked option is only stored once the user chooses it.
+ * For prompts the option's value is the text in the file, given in `promptTexts` by path.
+ */
+export function stepOptions(entity: Entity, step: GeneratedStep, promptTexts: Map<string, string> = new Map()): StepOption[] {
+  const stored = entity.conceptArt?.[step] ?? [];
+  const valueOf = (file: LinkedFile) => step === 'prompts' ? promptTexts.get(file.path) : file.path;
+  const linked = linkedFilesOf(entity, LINKED_TYPES[step]).filter(f => valueOf(f));
+  const options: StepOption[] = stored.map(c => {
+    const file = linked.find(f => valueOf(f) === c.value);
+    return file ? { ...c, linked: file } : { ...c };
+  });
+  for (const file of linked) {
+    const value = valueOf(file)!;
+    if (!options.some(o => o.value === value)) { options.push({ value, chosen: false, linked: file }); }
+  }
+  return options;
+}
+
+/**
+ * Chooses option `index` of stepOptions. A linked file is first added to the step's results, so
+ * the next steps use it like a generated one. A Cropped Concept is already cropped to the figure,
+ * so choosing it sets the crop to the whole image, when its size (`imageSize`) is known.
+ */
+export function chooseOption(entity: Entity, step: GeneratedStep, index: number, promptTexts?: Map<string, string>,
+                             imageSize?: { width: number; height: number }): void {
+  const options = stepOptions(entity, step, promptTexts);
+  const option = options[index];
+  if (!option) { throw new RangeError(`There is no option ${index + 1}`); }
+  const state = ensureState(entity);
+  let stored = state[step].findIndex(c => c.value === option.value);
+  if (stored < 0) {
+    state[step].push({ value: option.value, chosen: false });
+    stored = state[step].length - 1;
+  }
+  if (step === 'conceptImages') {
+    chooseConceptImage(state, stored);
+    if (option.linked && same(option.linked.type, 'Cropped Concept') && imageSize && !state.crop) {
+      state.crop = { x: 0, y: 0, width: Math.round(imageSize.width), height: Math.round(imageSize.height) };
+    }
+  } else {
+    choose(state[step], stored);
+  }
+}
+
+function same(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** Explains why an entity cannot run a step yet, or returns undefined when it can. */
