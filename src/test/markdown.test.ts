@@ -145,7 +145,14 @@ describe('parseGdd errors', () => {
   });
 
   // Protects the visual type list.
-  it('rejects an unknown visual type', () => fails('# G\n\n## Entities\n\n### A\n\n- **Visual type:** Hologram\n', /Unknown visual type "Hologram"/));
+  it('rejects an unknown type', () => fails('# G\n\n## Entities\n\n### A\n\n- **Type:** Hologram\n', /Unknown type "Hologram"/));
+  it('reads the Type that older files call Visual type, and writes it as Type', () => {
+    const doc = parseGdd('# G\n\n## Entities\n\n### Enemies\n\n- **ID:** enemies\n- **Visual type:** None\n\n### Bat\n\n- **ID:** bat\n- **Parent:** enemies\n- **Visual type:** 3D\n');
+    assert.deepEqual(doc.entities.map(e => e.visualType), ['None', '3D']);
+    const text = serializeGdd(doc);
+    assert.match(text, /- \*\*Type:\*\* None/);
+    assert.doesNotMatch(text, /Visual type/);
+  });
 });
 
 describe("older level format", () => {

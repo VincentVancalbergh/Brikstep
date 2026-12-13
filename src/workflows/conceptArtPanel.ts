@@ -17,7 +17,7 @@
  */
 
 import * as vscode from 'vscode';
-import { DesignDocument, Entity } from '../model/designDocument';
+import { DesignDocument, Entity, isGenerated } from '../model/designDocument';
 import { ConceptFromWebview, ConceptToWebview, ConceptEntityView, ConceptStepId, ImageChoice } from '../shared/messages';
 import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
@@ -118,7 +118,8 @@ export class ConceptArtPanel {
     this.post({
       type: 'state',
       documentName: vscode.workspace.asRelativePath(this.document.uri),
-      entities: read.design.entities.map(e => this.entityView(e)),
+      // Entities of type None are grouping entries that are never generated.
+      entities: read.design.entities.filter(isGenerated).map(e => this.entityView(e)),
       running: this.running,
     });
   }

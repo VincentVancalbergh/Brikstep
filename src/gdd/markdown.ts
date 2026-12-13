@@ -212,7 +212,7 @@ function writeEntity(out: string[], e: Entity): void {
   out.push(`### ${oneLine(e.name)}`, '');
   out.push(property('ID', e.id));
   if (e.parentId) { out.push(property('Parent', e.parentId)); }
-  if (e.visualType) { out.push(property('Visual type', e.visualType)); }
+  if (e.visualType) { out.push(property('Type', e.visualType)); }
   out.push('');
 
   out.push(`#### ${ENTITY_HEADINGS.description}`, '');
@@ -490,7 +490,8 @@ function readUi(nodes: Node[]): UiElement[] {
 
 /** One entity: properties under its heading, then its sub-sections. */
 function readEntity(node: Node): Entity {
-  const props = readProperties(node, ['ID', 'Parent', 'Visual type']);
+  // "Visual type" is what older files call the Type.
+  const props = readProperties(node, ['ID', 'Parent', 'Type', 'Visual type']);
   const entity: Entity = {
     id: props.get('ID') || slug(node.title),
     name: node.title,
@@ -501,10 +502,10 @@ function readEntity(node: Node): Entity {
     mechanics: {},
   };
   if (props.get('Parent')) { entity.parentId = props.get('Parent'); }
-  const visualType = props.get('Visual type');
+  const visualType = props.get('Type') || props.get('Visual type');
   if (visualType) {
     const known = VISUAL_TYPES.find(v => same(v, visualType));
-    if (!known) { throw new GddParseError(`Unknown visual type "${visualType}" for "${node.title}". Use one of: ${VISUAL_TYPES.join(', ')}`, node.line); }
+    if (!known) { throw new GddParseError(`Unknown type "${visualType}" for "${node.title}". Use one of: ${VISUAL_TYPES.join(', ')}`, node.line); }
     entity.visualType = known as VisualType;
   }
 

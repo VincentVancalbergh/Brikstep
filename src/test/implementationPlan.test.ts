@@ -70,3 +70,19 @@ describe("implementation plan", () => {
     assert.doesNotMatch(prompt, /Concept art/);
   });
 });
+
+describe("implementation plan with grouping entities", () => {
+  it("builds an entity of type None as a shared base, not as something placed in the game", () => {
+    const doc = createEmptyDesign();
+    doc.entities = [
+      { id: "enemies", name: "Enemies", visualType: "None", description: "", visualHints: [], animations: [], soundEffects: [], mechanics: { HP: 10 } },
+      { id: "bat", name: "Bat", parentId: "enemies", visualType: "3D", description: "", visualHints: [], animations: [], soundEffects: [], mechanics: {} },
+    ];
+    const plan = proposePlan(doc, "game.gdd.md", "2026-12-13");
+    const [group, bat] = ["entity-enemies", "entity-bat"].map(id => readPlan(plan).find(e => e.id === id)!.block);
+    assert.match(group, /grouping entry/);
+    assert.doesNotMatch(group, /test room/);
+    assert.match(bat, /a 3D entity/);
+    assert.match(bat, /test room/);
+  });
+});

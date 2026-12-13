@@ -216,7 +216,7 @@ export function mergeDesign(target: DesignDocument, imported: DesignDocument): M
     mergeList(`Animations of ${match.name}`, match.animations, entity.animations);
     mergeList(`Sound effects of ${match.name}`, match.soundEffects, entity.soundEffects);
     if (entity.visualType) {
-      mergeText(`Visual type of ${match.name}`, match.visualType ?? '', entity.visualType, () => { match.visualType = entity.visualType; });
+      mergeText(`Type of ${match.name}`, match.visualType ?? '', entity.visualType, () => { match.visualType = entity.visualType; });
     }
     const added = mergePairs('Mechanic', match.name, match.mechanics, entity.mechanics);
     if (added > 0) { summary.added.push(`Mechanics of ${match.name}: ${added}`); }

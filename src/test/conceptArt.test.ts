@@ -102,3 +102,10 @@ describe('runBulk', () => {
     assert.equal(result.cancelled, true);
   });
 });
+
+describe("entities of type None", () => {
+  it("are never ready for a concept art step", () => {
+    const entity = { id: "enemies", name: "Enemies", visualType: "None" as const, description: "All enemies", visualHints: ["red"], animations: [], soundEffects: [], mechanics: {} };
+    assert.match(notReadyReason(entity, "prompts")!, /type is None/);
+  });
+});

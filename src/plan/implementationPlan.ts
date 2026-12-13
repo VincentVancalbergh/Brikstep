@@ -19,7 +19,7 @@
  */
 
 import {
-  DesignDocument, Entity, Level, UiElement, effectiveMechanics, effectiveMusic, effectiveProperties, slug,
+  DesignDocument, Entity, Level, UiElement, effectiveMechanics, isGenerated, effectiveMusic, effectiveProperties, slug,
 } from '../model/designDocument';
 import { chainOf, depthFirst } from '../model/tree';
 import { serializeEntity, serializeLevel, serializeUiElement } from '../gdd/markdown';
@@ -384,13 +384,16 @@ function entityTask(doc: DesignDocument, entity: Entity, systemIds: string[]): P
   if (children.length > 0) {
     steps.push(`Put what ${children.map(c => c.name).join(', ')} share here, so they only add their differences.`);
   }
-  steps.push(
-    `Its look: ${entity.visualType ? `a ${entity.visualType} entity` : 'see its visual type'}, through the asset loader (a placeholder until Brikstep generates it).`,
-    mechanics.length > 0 ? `Its mechanics, read from the data files: ${mechanics.join('; ')}.` : 'It has no mechanics: build only its look and behaviour from the description.',
-  );
-  if (entity.animations.length > 0) { steps.push(`Animation states (placeholders for now): ${entity.animations.join(', ')}.`); }
+  const shown = isGenerated(entity);
+  if (!shown) {
+    steps.push('Its type is None: it is a grouping entry that never appears in the game by itself and has no look. Build it as the shared base (a base class, scene or prefab) that the entities inside it use.');
+  } else {
+    steps.push(`Its look: ${entity.visualType ? `a ${entity.visualType} entity` : 'see its type'}, through the asset loader (a placeholder until Brikstep generates it).`);
+  }
+  steps.push(mechanics.length > 0 ? `Its mechanics, read from the data files: ${mechanics.join('; ')}.` : shown ? 'It has no mechanics: build only its look and behaviour from the description.' : 'It has no mechanics: build only the behaviour its description gives the entities inside it.');
+  if (entity.animations.length > 0) { steps.push(`Animation states${shown ? ' (placeholders for now)' : ' the entities inside it share'}: ${entity.animations.join(', ')}.`); }
   if (entity.soundEffects.length > 0) { steps.push(`Sound effects through the asset loader: ${entity.soundEffects.join(', ')}.`); }
-  steps.push('Place one in the test room so it can be tried.');
+  if (shown) { steps.push('Place one in the test room so it can be tried.'); }
   return {
     id: `entity-${entity.id}`,
     title: `Entity: ${entity.name}`,
@@ -398,9 +401,11 @@ function entityTask(doc: DesignDocument, entity: Entity, systemIds: string[]): P
     read: [{ entity: entity.id }],
     goal: `${entity.name} works in the game as the design document describes it${parent ? `, as a kind of ${parent.name}` : ''}.`,
     steps,
-    doneWhen: [
+    doneWhen: shown ? [
       mechanics.length > 0 ? 'Tests check its mechanics (for example taking damage, its speed, what it does when its value runs out).' : 'A test creates it and checks it appears.',
       'It can be tried in the test room.',
+    ] : [
+      mechanics.length > 0 ? 'Tests check the shared mechanics through a small test entity built on it.' : 'A test builds a small test entity on it.',
     ],
   };
 }

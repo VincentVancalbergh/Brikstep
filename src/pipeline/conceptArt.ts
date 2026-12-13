@@ -13,7 +13,7 @@
  * file system makes it easy to test.
  */
 
-import { Choice, ConceptArtState, CropArea, DesignDocument, Entity } from '../model/designDocument';
+import { Choice, ConceptArtState, CropArea, DesignDocument, Entity, isGenerated } from '../model/designDocument';
 import { AiError } from '../errors';
 
 /** The steps that produce options. The crop step is done by hand, so it is not in this list. */
@@ -79,6 +79,7 @@ export function setCrop(state: ConceptArtState, crop: CropArea): void {
 
 /** Explains why an entity cannot run a step yet, or returns undefined when it can. */
 export function notReadyReason(entity: Entity, step: GeneratedStep): string | undefined {
+  if (!isGenerated(entity)) { return 'Its type is None: it is a grouping entry, not generated'; }
   const s = entity.conceptArt;
   switch (step) {
     case 'prompts':
@@ -109,7 +110,7 @@ export function buildPromptRequest(entity: Entity, design: DesignDocument): stri
     `Entity: ${entity.name}`,
     ...when(entity.description, `Description: ${entity.description}`),
     ...when(entity.visualHints.length, `Visual hints: ${entity.visualHints.join(', ')}`),
-    ...when(entity.visualType, `Visual type: ${entity.visualType}`),
+    ...when(entity.visualType, `Type: ${entity.visualType}`),
     '',
     'Reply with the prompt only, as one paragraph of at most 60 words, without quotes or explanation.',
   ].join('\n');

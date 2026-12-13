@@ -10,7 +10,7 @@
  */
 
 import * as vscode from 'vscode';
-import { DesignDocument, Entity } from '../model/designDocument';
+import { DesignDocument, Entity, isGenerated } from '../model/designDocument';
 import type { TexturingFromWebview, TexturingToWebview, TexturingFile } from '../shared/messages';
 import { chooseDesignDocument, readDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
@@ -174,7 +174,7 @@ export class TexturingPanel {
     this.post({
       type: 'state',
       documentName: this.document ? vscode.workspace.asRelativePath(this.document.uri) : null,
-      entities: (design?.entities ?? []).map(e => ({ id: e.id, name: e.name })),
+      entities: (design?.entities ?? []).filter(isGenerated).map(e => ({ id: e.id, name: e.name })),
       entityId: this.entityId,
       meshes,
       images: pictures,

@@ -217,7 +217,7 @@ function applyState(doc: DesignDocument, presets: string[]): void {
   updateUiEditor(doc);
   if (uiTree.takeJustAdded()) { focusName(uiName); }
   levelTree.render(doc.levels.map(l => ({ id: l.id, name: l.name, parentId: l.parentId, note: l.kind })));
-  entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
+  entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType === 'None' ? 'group' : e.visualType })));
   updateLevelEditor(doc);
   updateEntityEditor(doc);
   fitDetailCards();
@@ -491,7 +491,7 @@ function updateLevelEditor(doc: DesignDocument): void {
 // The entity editor's inputs are created once and reused for whichever entity is selected.
 const entityId = idField('entities', entityTree, d => d.entities);
 const entityName = h('input', { attrs: { type: 'text', 'aria-label': 'Entity name' } });
-const entityVisualType = h('select', { attrs: { 'aria-label': 'Visual type' } },
+const entityVisualType = h('select', { attrs: { 'aria-label': 'Type' } },
   h('option', { text: '(not chosen)', attrs: { value: '' } }), ...VISUAL_TYPES.map(v => h('option', { text: v, attrs: { value: v } })));
 const entityDescription = h('textarea', { attrs: { rows: '3', 'aria-label': 'Description' } });
 const entityVisualHints = h('textarea', { attrs: { rows: '2', placeholder: 'One per line', 'aria-label': 'Visual hints' } });
@@ -504,8 +504,8 @@ const entityMoves = h('div');
 const entityFields = h('div', {},
   h('label', { class: 'field', text: 'Name' }), entityName,
   entityId.el,
-  h('label', { class: 'field', text: 'Visual type' }), entityVisualType,
-  h('div', { class: 'hint', text: 'Decides which asset pipeline applies to this entity.' }),
+  h('label', { class: 'field', text: 'Type' }), entityVisualType,
+  h('div', { class: 'hint', text: 'Decides which asset pipeline applies to this entity. None: a grouping entry (such as "Enemies") that is never generated; it only holds what the entities inside it share.' }),
   h('label', { class: 'field', text: 'Description' }), entityDescription,
   h('label', { class: 'field', text: 'Visual hints' }), entityVisualHints,
   h('label', { class: 'field', text: 'Animations' }), entityAnimations,

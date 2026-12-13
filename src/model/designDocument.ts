@@ -139,12 +139,24 @@ export interface Entity {
 
 /** The visual types an entity can have (see the README's Entities list). */
 export const VISUAL_TYPES = [
+  'None',
   '3D',
   '2D sprite (image to video)',
   '2D sprite (base character and posing)',
   'Vector',
   'Skeletal sprite',
 ] as const;
+
+/**
+ * "None" is for entities that are never generated: grouping entries in the entity tree (such as
+ * "Enemies") that only hold what the entities inside them share.
+ */
+export const NO_VISUAL = 'None';
+
+/** True for an entity that is generated (its type is not None). */
+export function isGenerated(entity: { visualType?: string }): boolean {
+  return entity.visualType !== NO_VISUAL;
+}
 
 /** One of the VISUAL_TYPES. `typeof VISUAL_TYPES[number]` means "any value in that list". */
 export type VisualType = typeof VISUAL_TYPES[number];

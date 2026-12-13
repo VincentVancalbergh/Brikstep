@@ -123,7 +123,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 #### Description               (only when filled in)
 #### Properties                (list of "name: value"; only when filled in)
 ## Entities
-### <entity name>              (properties: ID, Parent, Visual type)
+### <entity name>              (properties: ID, Parent, Type; older files say Visual type)
 #### Description
 #### Visual hints              (list)
 #### Animations                (list)
@@ -177,7 +177,7 @@ The Game Design UI provides the core definition of the game. It opens in the cen
   - Name
   - Description
   - Visual hints
-  - Visual type: 3D, 2D sprite using image to video, 2D sprite using Base Character + Posing, Vector based, skeletal sprite
+  - Type: None, 3D, 2D sprite using image to video, 2D sprite using Base Character + Posing, Vector based, skeletal sprite. None is for grouping entries (such as "Enemies") that place entities in a hierarchy without being something to generate: they are left out of the concept art and texturing tabs, and the implementation plan builds them as a shared base instead of something placed in the game.
   - Animations
   - Sound effects
   - Mechanics, such as HP, mana, or faction reputation
@@ -300,7 +300,7 @@ Rigstep can be found through a setting (its install path); the Rigging workflow 
 
 ## Concept-art-to-2D pipeline
 
-Brikstep turns the chosen concept art of an entity into animated 2D sprites, using the entity's visual type to pick the method. The UI is similar to the concept art pipeline: the user selects entities, each step runs for all of them in bulk, and the results are stored in the GDD.
+Brikstep turns the chosen concept art of an entity into animated 2D sprites, using the entity's type to pick the method. The UI is similar to the concept art pipeline: the user selects entities, each step runs for all of them in bulk, and the results are stored in the GDD.
 
 - **Orchestration:** an orchestrating model builds the ComfyUI workflows as JSON and sends them to the ComfyUI server. Which model orchestrates is configured per operation like every other AI operation; Claude Opus is a suggestion.
 - **Base character and posing** (for pixel art and other frame-exact styles):
@@ -313,7 +313,7 @@ Brikstep turns the chosen concept art of an entity into animated 2D sprites, usi
   - Backgrounds are removed (for example with rembg).
   - For pixel art, pixels are snapped to a strict grid and limited to a fixed colour palette.
   - The frames are packed into a uniform sprite sheet with a matching JSON atlas, and the sheet's location is stored under the entity in the GDD.
-- **Other visual types:** vector-based and skeletal sprites are planned; their steps are not defined yet.
+- **Other types:** vector-based and skeletal sprites are planned; their steps are not defined yet.
 
 ## Concept-art-to-level(-area) pipeline
 

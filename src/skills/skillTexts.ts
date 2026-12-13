@@ -159,7 +159,7 @@ A level is any place: a world, a continent, a city, a house, a room... Places in
 
 Every character, enemy, item and object.
 
-- Properties (only these): \`ID\`, \`Parent\`, \`Visual type\`. The visual type must be one of: ${VISUAL_TYPES.map(v => `\`${v}\``).join(', ')}.
+- Properties (only these): \`ID\`, \`Parent\`, \`Type\`. The type must be one of: ${VISUAL_TYPES.map(v => `\`${v}\``).join(', ')}. \`None\` marks a grouping entry (such as "Enemies") that is never generated and only holds what the entities inside it share. Older files call the Type \`Visual type\`; Brikstep still reads that and writes \`Type\`.
 - Sub-headings, in this order: \`#### Description\` (free text), \`#### Visual hints\`, \`#### Animations\`, \`#### Sound effects\` (lists), \`#### Mechanics\` (\`- name: value\` bullets; numbers are written plainly, such as \`- HP: 100\`).
 - An entity inherits the mechanics of its parents and overrides one by giving it again.
 - \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
