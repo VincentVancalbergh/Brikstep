@@ -220,34 +220,9 @@ function applyState(doc: DesignDocument, presets: string[]): void {
   entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType === 'None' ? 'group' : e.visualType })));
   updateLevelEditor(doc);
   updateEntityEditor(doc);
-  fitDetailCards();
   if (levelTree.takeJustAdded()) { focusName(levelName); }
   if (entityTree.takeJustAdded()) { focusName(entityName); }
 }
-
-/**
- * The detail cards next to the trees stay in view while a long tree scrolls past (CSS "sticky").
- * Near the end of a tree the browser would push a card up with the end of its section, hiding its
- * Name field again, so the card is made shorter instead (it scrolls on its own): its top stays in
- * view as long as there is room for a useful part of it.
- */
-function fitDetailCards(): void {
-  for (const card of document.querySelectorAll<HTMLElement>('.split > .editor-box')) {
-    const room = card.parentElement!.getBoundingClientRect().bottom - 8;
-    const maxHeight = `${Math.round(Math.max(200, Math.min(window.innerHeight - 16, room)))}px`;
-    if (card.style.maxHeight === maxHeight) { continue; }
-    card.style.maxHeight = maxHeight;
-    // When the card grows while it is scrolled to its end, the browser moves its contents down
-    // to fill the new room. VS Code's browser can then keep drawing them at the old place while
-    // the mouse already "hits" the new place, so buttons react below where they are shown.
-    // Scrolling the card ourselves (away and back) makes the browser draw it where it really is.
-    const scrolled = card.scrollTop;
-    card.scrollTop = scrolled > 0 ? scrolled - 1 : 1;
-    card.scrollTop = scrolled;
-  }
-}
-window.addEventListener('scroll', fitDetailCards, { passive: true });
-window.addEventListener('resize', fitDetailCards);
 
 /**
  * The ID field of a detail card. The ID is checked while typing (unique in its tree, plain
