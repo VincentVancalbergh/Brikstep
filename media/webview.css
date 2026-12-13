@@ -79,6 +79,11 @@ ul.tree.root { padding-left: 0; }
 .drop-zone.drop-target { border-color: var(--vscode-focusBorder); }
 .split { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 24px; }
 .editor-box { padding: 8px 12px; border: 1px solid var(--vscode-panel-border); border-radius: 2px; }
+/* The detail card next to a tree stays in view while a long tree scrolls past ("sticky"): it moves
+   with the page until it reaches the top of the window, then stays there until the end of its
+   tree's section. A card taller than the window scrolls on its own. */
+.split > .editor-box { position: sticky; top: 8px; align-self: start; max-height: calc(100vh - 16px); overflow-y: auto;
+  box-sizing: border-box; background: var(--vscode-editor-background); }
 
 /* AI model rows. */
 .ai-row { display: grid; grid-template-columns: 1.5fr 1fr 1.5fr; gap: 8px; align-items: center; margin: 4px 0; }

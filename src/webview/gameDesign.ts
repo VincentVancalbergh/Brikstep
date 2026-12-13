@@ -216,9 +216,25 @@ function applyState(doc: DesignDocument, presets: string[]): void {
   entityTree.render(doc.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.visualType })));
   updateLevelEditor(doc);
   updateEntityEditor(doc);
+  fitDetailCards();
   if (levelTree.takeJustAdded()) { focusName(levelName); }
   if (entityTree.takeJustAdded()) { focusName(entityName); }
 }
+
+/**
+ * The detail cards next to the trees stay in view while a long tree scrolls past (CSS "sticky").
+ * Near the end of a tree the browser would push a card up with the end of its section, hiding its
+ * Name field again, so the card is made shorter instead (it scrolls on its own): its top stays in
+ * view as long as there is room for a useful part of it.
+ */
+function fitDetailCards(): void {
+  for (const card of document.querySelectorAll<HTMLElement>('.split > .editor-box')) {
+    const room = card.parentElement!.getBoundingClientRect().bottom - 8;
+    card.style.maxHeight = `${Math.max(200, Math.min(window.innerHeight - 16, room))}px`;
+  }
+}
+window.addEventListener('scroll', fitDetailCards, { passive: true });
+window.addEventListener('resize', fitDetailCards);
 
 /** Puts the cursor in a new item's Name field with its text selected, so typing replaces it. */
 function focusName(input: HTMLInputElement): void {
