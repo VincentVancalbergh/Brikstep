@@ -160,3 +160,38 @@ describe("merge proposals with nested items", () => {
     assert.deepEqual(createProposal(nested(), [{ source: 'notes.md', design: lessSaid }], 'game.gdd.md').sections.map(s => s.key), ['level:gate']);
   });
 });
+
+describe("merge proposals with entity parents", () => {
+  const notes = [{ source: 'notes.md', design: design({ entities: [entity('e', 'Enemy'), entity('r', 'Rat', { parentId: 'e' })] }) }];
+
+  it("proposes the parent an import gives to an entity that has none, also with Add Imported", () => {
+    const doc = design({ entities: [entity('rat', 'Rat', { mechanics: { HP: 4 } }), entity('enemy', 'Enemy')] });
+    const proposal = createProposal(doc, notes, 'game.gdd.md');
+    assert.deepEqual(proposal.sections.map(s => s.key), ['entity:rat']);
+    const proposed = proposal.sections[0].proposed;
+    keepCurrent(proposal.sections[0]);
+    addImported(proposal.sections[0], 0);
+    assert.equal(proposal.sections[0].proposed, proposed);
+    applyProposal(doc, proposal);
+    assert.deepEqual(doc.entities, [entity('enemy', 'Enemy'), entity('rat', 'Rat', { parentId: 'enemy', mechanics: { HP: 4 } })]);
+  });
+
+  it("lists a different parent but keeps the current one until the user chooses", () => {
+    const doc = design({ entities: [entity('animal', 'Animal'), entity('rat', 'Rat', { parentId: 'animal' }), entity('enemy', 'Enemy')] });
+    const proposal = createProposal(doc, notes, 'game.gdd.md');
+    const section = proposal.sections[0];
+    assert.deepEqual(proposal.sections.map(s => s.key), ['entity:rat']);
+    assert.equal(section.proposed, section.current);
+    addImported(section, 0);
+    assert.equal(section.proposed, section.current, 'Add only fills in what is empty');
+    useImported(section, 0);
+    applyProposal(doc, proposal);
+    assert.equal(doc.entities.find(e => e.id === 'rat')!.parentId, 'enemy');
+  });
+
+  it("does not list an entity when the import gives the same parent, or none", () => {
+    const doc = design({ entities: [entity('enemy', 'Enemy'), entity('rat', 'Rat', { parentId: 'enemy' })] });
+    assert.deepEqual(createProposal(doc, notes, 'game.gdd.md').sections, []);
+    assert.deepEqual(createProposal(doc, [{ source: 'n', design: design({ entities: [entity('r', 'Rat')] }) }], 'game.gdd.md').sections, []);
+  });
+});

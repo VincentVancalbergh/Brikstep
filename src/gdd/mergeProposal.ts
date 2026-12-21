@@ -207,7 +207,9 @@ function isBlockKind(kind: SectionKind): kind is BlockKind {
 
 /**
  * Merges what an import says about an item of a tree into its proposed block, with the merge rules.
- * The name, ID and parent stay as proposed; only the other fields are filled in and added to.
+ * The name, ID and parent stay as proposed; only the other fields are filled in and added to. Only
+ * an entity without a parent gets the imported one: entities are matched by name alone, so the
+ * import can place them somewhere else (the other kinds only match inside the same parent).
  */
 function mergeBlocks(kind: BlockKind, proposed: string, imported: string): { text: string; changed: boolean; conflicts: number } {
   const { tree, parse, serialize } = BLOCKS[kind];
@@ -216,12 +218,14 @@ function mergeBlocks(kind: BlockKind, proposed: string, imported: string): { tex
   // The two are merged in small documents of their own. Their parent is not in there, and items are
   // matched by name inside the same parent, so the parent is taken off and put back afterwards.
   const { parentId, ...own } = item;
-  const { parentId: _, ...other } = parse(imported);
+  const { parentId: importedParent, ...other } = parse(imported);
   const target: DesignDocument = { ...createEmptyDesign(), [tree]: [own] };
   const incoming: DesignDocument = { ...createEmptyDesign(), [tree]: [{ ...other, id: own.id, name: own.name }] };
   const { conflicts } = mergeDesign(target, incoming);
-  const text = serialize({ ...target[tree][0], ...(parentId ? { parentId } : {}) });
-  return { text, changed: text !== before, conflicts: conflicts.length };
+  const parent = parentId ?? (kind === 'entity' ? importedParent : undefined);
+  const otherParent = kind === 'entity' && importedParent && importedParent !== parent;
+  const text = serialize({ ...target[tree][0], ...(parent ? { parentId: parent } : {}) });
+  return { text, changed: text !== before, conflicts: conflicts.length + (otherParent ? 1 : 0) };
 }
 
 /** "Europe / France / Paris": a level (or UI element) with the names of the ones it is inside. */
