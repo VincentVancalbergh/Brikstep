@@ -9,6 +9,7 @@
  *   - buildTrellisWorkflow: T-pose picture -> textured 3D model (Trellis.2).
  */
 
+import { localFetch } from './localFetch';
 import { ComfyError } from '../errors';
 import type { CropArea } from '../model/designDocument';
 import { ApiWorkflow, ComfyFileRef, filesInOutputs, INPUT_TITLES } from './customWorkflow';
@@ -216,7 +217,7 @@ export class ComfyClient {
   async queue(workflow: Record<string, unknown>): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(`${this.host}/prompt`, {
+      response = await localFetch(`${this.host}/prompt`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: workflow })
@@ -250,7 +251,7 @@ export class ComfyClient {
     // Fix 2: Define the shape of the history response
     interface ComfyHistoryEntry { status?: { status_str?: string }; outputs?: Record<string, { images?: ComfyImageRef[] }>; }
     while (Date.now() - startTime < timeoutMs) {
-      const response = await fetch(`${this.host}/history/${promptId}`);
+      const response = await localFetch(`${this.host}/history/${promptId}`);
       const history = (await response.json()) as Record<string, ComfyHistoryEntry>;
       const entry = history[promptId];
 
@@ -290,7 +291,7 @@ export class ComfyClient {
     while (Date.now() - startTime < timeoutMs) {
       let entry: Entry | undefined;
       try {
-        const response = await fetch(`${this.host}/history/${promptId}`);
+        const response = await localFetch(`${this.host}/history/${promptId}`);
         entry = ((await response.json()) as Record<string, Entry>)[promptId];
       } catch {
         throw new ComfyError(`ComfyUI stopped answering at ${this.host} while the workflow was running. Did it close?`);
@@ -313,7 +314,7 @@ export class ComfyClient {
    * @returns A promise that resolves to the image data as a Buffer.
    */
   async download(image: ComfyImageRef): Promise<Buffer> {
-    const response = await fetch(`${this.host}/view?${new URLSearchParams({ filename: image.filename, subfolder: image.subfolder, type: image.type })}`);
+    const response = await localFetch(`${this.host}/view?${new URLSearchParams({ filename: image.filename, subfolder: image.subfolder, type: image.type })}`);
     return Buffer.from(await response.arrayBuffer());
   }
 
@@ -340,7 +341,7 @@ export class ComfyClient {
     if (subfolder) { form.append('subfolder', subfolder); }
     let response: Response;
     try {
-      response = await fetch(`${this.host}/upload/image`, { method: 'POST', body: form });
+      response = await localFetch(`${this.host}/upload/image`, { method: 'POST', body: form });
     } catch {
       throw new ComfyError('ComfyUI is not reachable at ' + this.host + '. Is it running?');
     }
@@ -357,7 +358,7 @@ export class ComfyClient {
    */
   async free(): Promise<void> {
     try {
-      await fetch(`${this.host}/free`, {
+      await localFetch(`${this.host}/free`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ unload_models: true, free_memory: true }),
@@ -373,7 +374,7 @@ export class ComfyClient {
    */
   async listModels(folder: string): Promise<string[]> {
     try {
-      const response = await fetch(`${this.host}/models/${encodeURIComponent(folder)}`, { signal: AbortSignal.timeout(10000) });
+      const response = await localFetch(`${this.host}/models/${encodeURIComponent(folder)}`, { signal: AbortSignal.timeout(10000) });
       return response.ok ? (await response.json()) as string[] : [];
     } catch {
       return [];
@@ -387,7 +388,7 @@ export class ComfyClient {
    */
   async folderPaths(): Promise<Record<string, string[]>> {
     try {
-      const response = await fetch(`${this.host}/internal/folder_paths`, { signal: AbortSignal.timeout(10000) });
+      const response = await localFetch(`${this.host}/internal/folder_paths`, { signal: AbortSignal.timeout(10000) });
       return response.ok ? (await response.json()) as Record<string, string[]> : {};
     } catch {
       return {};
@@ -401,7 +402,7 @@ export class ComfyClient {
   async isAvailable(): Promise<boolean> {
     try {
       // Gives up after 10 seconds, so an unreachable address is reported quickly.
-      const response = await fetch(`${this.host}/system_stats`, { signal: AbortSignal.timeout(10000) });
+      const response = await localFetch(`${this.host}/system_stats`, { signal: AbortSignal.timeout(10000) });
       return response.ok;
     } catch {
       return false;

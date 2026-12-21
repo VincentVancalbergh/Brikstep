@@ -7,6 +7,7 @@
 // Claude Code runs through its "claude" command-line tool (see claudeCode.ts).
 // The HostedBackend is a placeholder for the other AI services: Codex, Copilot and Gemini.
 
+import { localFetch } from './localFetch';
 import { AiError, CancelledError } from '../errors';
 import { ClaudeCodeBackend, checkClaudeCode } from './claudeCode';
 
@@ -46,7 +47,7 @@ export async function checkOllama(host: string, model: string): Promise<void> {
   let response: Response;
   try {
     // AbortSignal.timeout cancels the request automatically when the time is up.
-    response = await fetch(base + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
+    response = await localFetch(base + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
   } catch (error) {
     const timedOut = error instanceof Error && error.name === 'TimeoutError';
     throw new AiError(timedOut
@@ -108,7 +109,7 @@ export class OllamaBackend implements Backend {
     if (this.contextTokens) { body.options = { num_ctx: this.contextTokens }; }
     let text = '';
     try {
-      const response = await fetch(this.host.replace(/\/$/, '') + '/api/generate', {
+      const response = await localFetch(this.host.replace(/\/$/, '') + '/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -298,7 +299,7 @@ export function withDefaults(partial: Partial<Record<string, Partial<OperationSe
  */
 export async function listOllamaModels(ollamaHost: string): Promise<string[]> {
   try {
-    const response = await fetch(ollamaHost.replace(/\/$/, '') + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
+    const response = await localFetch(ollamaHost.replace(/\/$/, '') + '/api/tags', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -318,11 +319,11 @@ export async function listOllamaModels(ollamaHost: string): Promise<string[]> {
 export async function unloadOllamaModels(ollamaHost: string): Promise<string[]> {
   const host = ollamaHost.replace(/\/$/, '');
   try {
-    const response = await fetch(host + '/api/ps', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
+    const response = await localFetch(host + '/api/ps', { signal: AbortSignal.timeout(OLLAMA_CHECK_TIMEOUT_MS) });
     const data = (await response.json()) as { models?: { name: string }[] };
     const names = (data.models ?? []).map(m => m.name);
     for (const name of names) {
-      await fetch(host + '/api/generate', {
+      await localFetch(host + '/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: name, keep_alive: 0 }),

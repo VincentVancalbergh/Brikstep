@@ -65,8 +65,8 @@ send({ type: 'ready' });
 aiSavedIn.textContent = 'Loading: asking Ollama, ComfyUI and Claude Code which models there are…';
 setTimeout(() => {
   if (lastAi) { return; }
-  aiSavedIn.textContent = 'Brikstep has not answered yet. Checking the Claude models can take up to a minute. If nothing appears after that: ' +
-    'when this window was started with F5, look in the VS Code window you started it from, where the debugger may be paused (press Continue there). Otherwise, reload this window.';
+  aiSavedIn.textContent = 'Brikstep has not answered yet. Checking the Claude models can take up to a minute. ' +
+    'If nothing appears after that, reload this window (Ctrl+Shift+P, then "Developer: Reload Window").';
 }, 15000);
 
 function onMessage(message: AiModelsToWebview): void {
