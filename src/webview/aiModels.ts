@@ -61,6 +61,14 @@ app.append(h('main', { class: 'page' },
   form));
 send({ type: 'ready' });
 
+// Until the first state arrives there are no rows, so say what the page is waiting for.
+aiSavedIn.textContent = 'Loading: asking Ollama, ComfyUI and Claude Code which models there are…';
+setTimeout(() => {
+  if (lastAi) { return; }
+  aiSavedIn.textContent = 'Brikstep has not answered yet. Checking the Claude models can take up to a minute. If nothing appears after that: ' +
+    'when this window was started with F5, look in the VS Code window you started it from, where the debugger may be paused (press Continue there). Otherwise, reload this window.';
+}, 15000);
+
 function onMessage(message: AiModelsToWebview): void {
   switch (message.type) {
     case 'state':
