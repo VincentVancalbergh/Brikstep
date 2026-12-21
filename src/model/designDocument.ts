@@ -185,6 +185,8 @@ export interface Entity {
   visualType?: VisualType;
   /** Results of the concept art pipeline for this entity, once it has run. */
   conceptArt?: ConceptArtState;
+  /** The 3D models made for this entity by the 3D Entities workflow, as paths; the chosen one is used. */
+  models?: Choice[];
   /** Files made for this entity, linked by the user (see LinkedFile). */
   files?: LinkedFile[];
 }
@@ -591,31 +593,27 @@ export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: 
   renameId(treeItems(doc, tree), id, newId);
   if (tree === 'events') { followEventIds(doc.quests, new Map([[id, newId]])); }
   // The entity's generated files move with it (the Game Design tab renames assets/<id>/), so
-  // the paths in its concept art follow.
-  const art = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId)?.conceptArt : undefined;
-  if (art) {
-    const moved = (path: string) => path.startsWith(`assets/${id}/`) ? `assets/${newId}/${path.slice(`assets/${id}/`.length)}` : path;
-    for (const list of [art.conceptImages, art.tPoses]) {
-      for (const choice of list) { choice.value = moved(choice.value); }
-    }
+  // the paths in its concept art and 3D models follow.
+  const entity = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId) : undefined;
+  if (!entity) { return; }
+  const moved = (path: string) => path.startsWith(`assets/${id}/`) ? `assets/${newId}/${path.slice(`assets/${id}/`.length)}` : path;
+  for (const list of [entity.conceptArt?.conceptImages, entity.conceptArt?.tPoses, entity.models]) {
+    for (const choice of list ?? []) { choice.value = moved(choice.value); }
   }
   // Linked files in that folder follow as well.
-  const files = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId)?.files : undefined;
-  for (const file of files ?? []) {
-    if (file.path.startsWith(`assets/${id}/`)) { file.path = `assets/${newId}/${file.path.slice(`assets/${id}/`.length)}`; }
-  }
+  for (const file of entity.files ?? []) { file.path = moved(file.path); }
 }
 
 /**
  * After a rename: an item that still has the placeholder ID it got when it was added (such as
- * "new-part-18") gets an ID made from its new name. An entity that has concept art keeps its ID,
+ * "new-part-18") gets an ID made from its new name. An entity that has concept art or 3D models keeps its ID,
  * since its files are in assets/<id>/.
  */
 export function idFollowsName(doc: DesignDocument, tree: TreeKey, id: string): void {
   const items = treeItems(doc, tree);
   const item = items.find(i => i.id === id);
   if (!item || !isPlaceholderId(id)) { return; }
-  if (tree === 'entities' && (item as Entity).conceptArt) { return; }
+  if (tree === 'entities' && ((item as Entity).conceptArt || (item as Entity).models)) { return; }
   const base = slug(item.name);
   if (isPlaceholderId(base)) { return; }
   changeId(doc, tree, id, uniqueId(items.filter(i => i !== item), base));

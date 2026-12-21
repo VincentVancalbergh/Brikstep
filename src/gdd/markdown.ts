@@ -35,6 +35,7 @@ const ENTITY_HEADINGS = {
   mechanics: 'Mechanics',
   files: 'Files',
   conceptArt: 'Concept art',
+  models: '3D models',
 };
 
 /**
@@ -329,19 +330,24 @@ function writeEntity(out: string[], e: Entity): void {
     out.push(`##### ${CONCEPT_HEADINGS.tPoses}`, '');
     writeChoices(out, c.tPoses, i => `T-pose ${i + 1}`);
   }
+  if (e.models && e.models.length > 0) {
+    out.push(`#### ${ENTITY_HEADINGS.models}`, '');
+    writeChoices(out, e.models, i => `Model ${i + 1}`, true);
+  }
 }
 
 /**
  * Writes a checklist. `imageLabel` returns undefined for text options (prompts), or the
- * alt text for image options, which are then written as Markdown images.
+ * alt text for image options, which are then written as Markdown images. With `asLink` the options
+ * are other files (3D models), written as plain Markdown links.
  */
-function writeChoices(out: string[], choices: Choice[], imageLabel: (index: number) => string | undefined): void {
+function writeChoices(out: string[], choices: Choice[], imageLabel: (index: number) => string | undefined, asLink = false): void {
   if (choices.length === 0) { return; }
   choices.forEach((choice, i) => {
     const label = imageLabel(i);
     // Paths with spaces must be wrapped in <...> to stay a valid Markdown image link.
     const target = /\s/.test(choice.value) ? `<${choice.value}>` : choice.value;
-    const text = label === undefined ? oneLine(choice.value) : `![${label}](${target})`;
+    const text = label === undefined ? oneLine(choice.value) : `${asLink ? '' : '!'}[${label}](${target})`;
     out.push(`- [${choice.chosen ? 'x' : ' '}] ${text}`);
   });
   out.push('');
@@ -644,6 +650,7 @@ function readEntity(node: Node): Entity {
       case 'mechanics': entity.mechanics = readMechanics(child); break;
       case 'files': { const files = readFiles(child); if (files.length > 0) { entity.files = files; } break; }
       case 'conceptArt': entity.conceptArt = readConceptArt(child); break;
+      case 'models': { const models = readChoices(child, 'link'); if (models.length > 0) { entity.models = models; } break; }
     }
   }
   return entity;
@@ -681,11 +688,11 @@ function readConceptArt(node: Node): ConceptArtState {
   for (const child of node.children) {
     expectNoChildren(child);
     if (same(child.title, CONCEPT_HEADINGS.prompts)) {
-      state.prompts = readChoices(child, false);
+      state.prompts = readChoices(child, 'text');
     } else if (same(child.title, CONCEPT_HEADINGS.conceptImages)) {
-      state.conceptImages = readChoices(child, true);
+      state.conceptImages = readChoices(child, 'image');
     } else if (same(child.title, CONCEPT_HEADINGS.tPoses)) {
-      state.tPoses = readChoices(child, true);
+      state.tPoses = readChoices(child, 'image');
     } else if (same(child.title, CONCEPT_HEADINGS.crop)) {
       const area = readProperties(child, ['Area']).get('Area');
       if (area) { state.crop = readCrop(area, child.line); }
@@ -696,18 +703,22 @@ function readConceptArt(node: Node): ConceptArtState {
   return state;
 }
 
-/** A checklist of options. For images, each item must be a Markdown image and its path is the value. */
-function readChoices(node: Node, images: boolean): Choice[] {
+/**
+ * A checklist of options. For images each item must be a Markdown image, and for links (3D models)
+ * a Markdown link; the path is the value.
+ */
+function readChoices(node: Node, kind: 'text' | 'image' | 'link'): Choice[] {
   const choices: Choice[] = [];
   for (const l of node.body) {
     if (!l.text.trim()) { continue; }
     const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l.text);
     if (!m) { throw new GddParseError(`Expected a checklist item ("- [ ] ..." or "- [x] ...") under "${node.title}"`, l.line); }
     let value = m[2].trim();
-    if (images) {
-      const img = /^!\[[^\]]*\]\((?:<(.+)>|(\S+))\)$/.exec(value);
-      if (!img) { throw new GddParseError(`Expected an image ("![label](path)") under "${node.title}"`, l.line); }
-      value = img[1] ?? img[2];
+    if (kind !== 'text') {
+      const img = /^(!?)\[[^\]]*\]\((?:<(.+)>|(\S+))\)$/.exec(value);
+      if (kind === 'image' && !img?.[1]) { throw new GddParseError(`Expected an image ("![label](path)") under "${node.title}"`, l.line); }
+      if (!img || (kind === 'link' && img[1])) { throw new GddParseError(`Expected a link ("[label](path)") under "${node.title}"`, l.line); }
+      value = img[2] ?? img[3];
     }
     choices.push({ value, chosen: m[1] !== ' ' });
   }

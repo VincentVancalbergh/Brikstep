@@ -1,5 +1,5 @@
 /**
- * Running a ComfyUI step (concept art, T-pose, texturing) with either the workflow built into
+ * Running a ComfyUI step (concept art, T-pose, 3D model, texturing) with either the workflow built into
  * Brikstep or the user's own custom workflow, and the actions of the AI models tab that choose
  * between them.
  */
@@ -45,12 +45,18 @@ export async function prepareStep(comfy: ComfyClient, operation: ImageOperationN
   return { operation, model: setting.model };
 }
 
+/** Runs one option of a step and returns the file it produced in ComfyUI (see runStepFiles). */
+export async function runStep(...args: Parameters<typeof runStepFiles>): Promise<ComfyFileRef> {
+  return (await runStepFiles(...args)).result;
+}
+
 /**
- * Runs one option of a step and returns the file it produced in ComfyUI.
+ * Runs one option of a step. Returns the file it produced in ComfyUI, and every file the workflow
+ * saved, which can include extras such as the preview picture of a 3D model.
  * @param builtIn - Builds the built-in workflow for this run; not called when a custom workflow is used.
  */
-export async function runStep(comfy: ComfyClient, step: PreparedStep, values: WorkflowValues, seed: number,
-  builtIn: (() => Record<string, unknown>) | undefined, timeoutMs?: number): Promise<ComfyFileRef> {
+export async function runStepFiles(comfy: ComfyClient, step: PreparedStep, values: WorkflowValues, seed: number,
+  builtIn: (() => Record<string, unknown>) | undefined, timeoutMs?: number): Promise<{ result: ComfyFileRef; files: ComfyFileRef[] }> {
   let graph: Record<string, unknown>;
   if (step.custom) {
     graph = fillWorkflow(step.custom.workflow, values, seed);
@@ -70,7 +76,7 @@ export async function runStep(comfy: ComfyClient, step: PreparedStep, values: Wo
       : `${where} saved no image. Add a Save Image node at its end.`,
       `Files it produced: ${files.map(f => f.filename).join(', ') || '(none)'}`);
   }
-  return result;
+  return { result, files };
 }
 
 function checkOperation(operation: string): ImageOperationName {
@@ -110,7 +116,7 @@ export async function saveStarterWorkflow(operation: string): Promise<void> {
   }
   const folder = projectFolder();
   const target = await vscode.window.showSaveDialog({
-    defaultUri: folder ? vscode.Uri.joinPath(folder, 'comfyui', `${op === 'generate_tpose' ? 'tpose' : 'concept-art'}.json`) : undefined,
+    defaultUri: folder ? vscode.Uri.joinPath(folder, 'comfyui', `${{ generate_concept_art: 'concept-art', generate_tpose: 'tpose', generate_model: '3d-model' }[op]}.json`) : undefined,
     filters: { 'ComfyUI workflow (API format)': ['json'] },
     saveLabel: 'Save starting point',
     title: `Save the built-in "${IMAGE_OPERATION_LABELS[op]}" workflow as a starting point`,

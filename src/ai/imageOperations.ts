@@ -12,13 +12,14 @@
 import type { WorkflowInput } from './customWorkflow';
 
 /** The steps that run in ComfyUI. */
-export type ImageOperationName = 'generate_concept_art' | 'generate_tpose' | 'texture_model';
+export type ImageOperationName = 'generate_concept_art' | 'generate_tpose' | 'generate_model' | 'texture_model';
 
-export const IMAGE_OPERATION_NAMES: ImageOperationName[] = ['generate_concept_art', 'generate_tpose', 'texture_model'];
+export const IMAGE_OPERATION_NAMES: ImageOperationName[] = ['generate_concept_art', 'generate_tpose', 'generate_model', 'texture_model'];
 
 export const IMAGE_OPERATION_LABELS: Record<ImageOperationName, string> = {
   generate_concept_art: 'Concept art (prompt to image)',
   generate_tpose: 'T-pose (image editing)',
+  generate_model: '3D model (T-pose to 3D)',
   texture_model: 'Texturing (3D model + reference image)',
 };
 
@@ -29,6 +30,7 @@ export const IMAGE_OPERATION_LABELS: Record<ImageOperationName, string> = {
 export const IMAGE_STEP_IO: Record<ImageOperationName, { needs: WorkflowInput[]; optional: WorkflowInput[]; produces: 'image' | 'mesh' }> = {
   generate_concept_art: { needs: ['prompt'], optional: [], produces: 'image' },
   generate_tpose: { needs: ['image'], optional: ['crop', 'prompt'], produces: 'image' },
+  generate_model: { needs: ['image'], optional: ['prompt'], produces: 'mesh' },
   texture_model: { needs: ['mesh', 'image'], optional: ['prompt'], produces: 'mesh' },
 };
 
@@ -47,6 +49,7 @@ export const IMAGE_PROVIDER_LABELS: Record<ImageProviderName, string> = {
 export const IMAGE_MODEL_KIND: Partial<Record<ImageOperationName, { folder: string; kind: string }>> = {
   generate_concept_art: { folder: 'checkpoints', kind: 'a FLUX schnell checkpoint' },
   generate_tpose: { folder: 'diffusion_models', kind: 'a Qwen-Image-Edit model' },
+  generate_model: { folder: 'diffusion_models', kind: 'a Trellis.2 model' },
 };
 
 export interface ImageOperationSetting {
@@ -66,6 +69,7 @@ export type ImageOperationSettings = Record<ImageOperationName, ImageOperationSe
 export const DEFAULT_IMAGE_OPERATION_SETTINGS: ImageOperationSettings = {
   generate_concept_art: { provider: 'comfyui', model: 'flux1-schnell-fp8.safetensors' },
   generate_tpose: { provider: 'comfyui', model: 'qwen_image_edit_2509_fp8_e4m3fn.safetensors' },
+  generate_model: { provider: 'comfyui', model: 'trellis_2_int8_convrot.safetensors' },
   texture_model: { provider: 'comfyui', model: '' },
 };
 

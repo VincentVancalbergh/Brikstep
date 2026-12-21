@@ -55,11 +55,13 @@ describe("asset folders", () => {
     doc.entities = [{ id: "new-entity-3", name: "Ghoul", description: "", visualHints: [], animations: [], soundEffects: [], mechanics: {},
       conceptArt: { prompts: [{ value: "assets/new-entity-3/ is not a path here", chosen: true }],
         conceptImages: [{ value: "assets/new-entity-3/concept-1.png", chosen: true }, { value: "elsewhere/x.png", chosen: false }],
-        tPoses: [{ value: "assets/new-entity-3/tpose-1.png", chosen: false }] } }];
+        tPoses: [{ value: "assets/new-entity-3/tpose-1.png", chosen: false }] },
+      models: [{ value: "assets/new-entity-3/model-1.glb", chosen: true }] }];
     changeId(doc, "entities", "new-entity-3", "ghoul");
     const art = doc.entities[0].conceptArt!;
     assert.deepEqual(art.conceptImages.map(c => c.value), ["assets/ghoul/concept-1.png", "elsewhere/x.png"]);
     assert.deepEqual(art.tPoses.map(c => c.value), ["assets/ghoul/tpose-1.png"]);
+    assert.deepEqual(doc.entities[0].models, [{ value: "assets/ghoul/model-1.glb", chosen: true }]);
     assert.equal(art.prompts[0].value, "assets/new-entity-3/ is not a path here", "prompts are text, not paths");
   });
 });

@@ -40,7 +40,7 @@ The choices are made in the **AI models** tab, first in the Brikstep side bar be
 Local models run on hardware the user controls.
 
 - **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model. Ollama is used to interact with the LLM.
-- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models tab lists each image step (concept art, T-pose) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
+- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models tab lists each ComfyUI step (concept art, T-pose, 3D model, texturing) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
@@ -138,6 +138,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 ##### Concept images           (checklist of images; [x] marks the chosen image)
 ##### Crop                     (property: Area, as "x, y, width, height" in pixels)
 ##### T-poses                  (checklist of images; [x] marks the chosen T-pose)
+#### 3D models                 (checklist of links; [x] marks the chosen model; only once there are some)
 ## Events
 ### <event name>               (properties: ID, Parent, Trigger)
 ## Questchains
@@ -159,7 +160,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 - **Trees:** the UI, levels, entities, events and questchains are all trees, stored the same way: they are listed one after another under their section, and the tree is stored with the `Parent` property, which holds the parent's ID, so a tree can be as deep as needed. An item without a `Parent` is at the top level. The order in the file is the order in the tree. IDs are made from the name, at most about 40 characters (a name as long as a sentence gives its first few words), and can be changed in the item's detail card. Older files with areas written as nested headings (`#### area` under `### level`) are still read, and are written in this form on the next change. Older files with the UI as two lists (`### Menus` and `### HUD`) are read as a Menus and a HUD element with one element inside per item.
 - **Questchains:** a questchain and its quests are listed one after another. An item without a `Parent` is a questchain, which has only a name and an ID; an item whose `Parent` is a questchain is a quest of it. A quest is always directly inside a questchain. `Available on`, `Ends on` and the event effects name events by their ID, for example `- wolf-king-dies: play the victory music`. An event that sets off several things gets one bullet for each.
 - **Files:** each linked file is one bullet, a Markdown link with the file's name and location followed by its type in brackets, for example `- [Front view](assets/slime/front.png) (Concept)`. The location is relative to the design document's folder, with forward slashes; only a file on another drive gets its full path. A location with spaces or brackets is wrapped in `<...>`. The type is left out when it is empty.
-- **Images:** generated images are written as Markdown images, for example `- [x] ![Concept 2](assets/knight/concept-2.png)`, so they also show in VS Code's Markdown preview.
+- **Images:** generated images are written as Markdown images, for example `- [x] ![Concept 2](assets/knight/concept-2.png)`, so they also show in VS Code's Markdown preview. 3D models are written as links, for example `- [x] [Model 1](assets/knight/model-1.glb)`.
 
 ## Game design section
 
@@ -307,16 +308,22 @@ Brikstep takes a written description of a character, entity, level or level area
 
 ## Concept-art-to-3D-model pipeline
 
-Similar UI to the concept art pipeline
+The 3D Entities workflow, with a similar UI to the concept art pipeline: a table of the entities with a 3D type (3D, Composite 3D and Cloth), in which the user ticks entities and makes models for all of them at once.
 
 1. **T-pose to 3D model:** multiple 3D models are generated from the T-pose (suggested Trellis.2).
-2. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art.
+   - **Picture:** the entity's chosen T-pose, or else the first T-Pose in its Files list. With *Without a T-pose, use the concept image* ticked, an entity without either uses its chosen concept image, cut to its crop: for objects such as a sword, which have no pose.
+   - **Options:** the number of models per entity (each with its own seed), and about how many faces (triangles) each model gets (50,000 by default).
+   - **Built-in workflow:** ComfyUI's own Trellis.2 nodes cut out the figure, make a rough shape, a detailed surface and its colours, and then turn that very dense surface into a clean closed mesh with the wanted number of faces, UVs, and textures of 2048 by 2048 pixels (colour, metal and roughness, and a normal map holding the fine detail). It needs a recent ComfyUI and these files in its `models` folder: a Trellis.2 model in `diffusion_models` (chosen in the AI models tab), `trellis_2_shape_vae_bf16.safetensors` and `trellis_2_texture_vae_bf16.safetensors` in `vae`, `dino_v3_L_naf_fp32.safetensors` in `clip_vision` and `birefnet.safetensors` in `background_removal`.
+   - **Results:** each model is saved as `assets/<entity id>/model-<time>-<seed>.glb`, with a preview picture of its four sides next to it (same name, `.png`), and added to the entity's 3D models in the design document as soon as it is ready. Cancelling keeps the finished ones.
+2. **Model selection:** the user picks a generated 3D model to continue with, iterating until satisfied, similar to the concept art. The first model is chosen by itself. The Low-, High- and Very High-Poly Models in the entity's Files list are offered as well, marked "linked". Each model can be opened in the computer's 3D viewer or shown in its folder. The Texturing and 3D to cloth tabs start from the chosen model.
+
+- **Parts:** an entity made of parts (3D entities inside it, see the Entities list) names them in the table. Its parts each get their own model; the select-all box leaves the entity itself out, and the user ticks it when it needs a model of its own too, such as the body.
 
 ## Texturing
 
 The Texturing workflow gives a 3D model new textures painted from a reference picture. It works on any model: one made by the 3D pipeline, an earlier texturing result (to texture it again), or any model file in the project.
 
-1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture and the models in its assets folder. Files linked in the entity's Files list are offered too: its Cloth Mesh, Low-Poly, High-Poly and Very High-Poly Models first in the model list (the first one is picked by default), and its T-Pose, Cropped Concept and Concept files as pictures (used by default when the entity has no chosen T-pose or concept image).
+1. **What to texture:** the user picks an entity of the design document (or none), the 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` or `.ply`) and the reference picture. By default Brikstep offers the entity's chosen T-pose or concept image as the picture, and the model chosen in the 3D Entities tab, then the models in its assets folder. Files linked in the entity's Files list are offered too: its Cloth Mesh, Low-Poly, High-Poly and Very High-Poly Models, after the chosen model and before the others (the first model in the list is picked by default), and its T-Pose, Cropped Concept and Concept files as pictures (used by default when the entity has no chosen T-pose or concept image).
 2. **Options:** each option is one run of the workflow with a new seed. Brikstep uploads the model and the picture to ComfyUI and saves every result as `assets/<entity id>/textured-<time>-<seed>.glb` (`assets/textured/` without an entity).
 3. **Results:** the textured models are listed in the tab, where each can be opened in the computer's 3D viewer, shown in its folder, or textured again.
 
@@ -326,7 +333,7 @@ Texturing always uses a custom ComfyUI workflow (see below): Brikstep has none b
 
 The 3D to cloth workflow turns a generated 3D model of a piece of cloth into a single-layer mesh for cloth physics (an entity of type Cloth). Image-to-3D models such as Trellis make closed models with an outside and an inside surface, which cloth simulation cannot use; this workflow keeps one side and gives it even faces. It uses Blender (free, blender.org), run without its window, through a script that comes with Brikstep (`media/blender/cloth.py`). Brikstep uses the newest Blender in the usual places, or the program set in the `brikstep.blenderPath` setting (the tab has a button to choose it).
 
-1. **What to convert:** the user picks an entity (Cloth entities come first in the list, then the other 3D types) and the model to convert: the Low-, High- and Very High-Poly Models in its Files list first, then the models in its assets folder, or any model file.
+1. **What to convert:** the user picks an entity (Cloth entities come first in the list, then the other 3D types) and the model to convert: the model chosen in the 3D Entities tab first, then the Low-, High- and Very High-Poly Models in its Files list, then the models in its assets folder, or any model file.
 2. **Body:** optionally, a model of the body the cloth hangs on: by default the first model of the entity the cloth is a part of (see the Entities list), or else of its parent. The body is only used to tell the outside from the inside and to find where to pin; it is not in the result.
 3. **Options:**
    - **Keep:** which side stays: *Outside* (pointing away from the body, or from the model's vertical centre line without one: skirts, dresses, coats), *Back* (capes and cloaks) or *Front* (flags, banners, aprons).
@@ -339,7 +346,7 @@ It works best on capes, skirts, dresses, banners and loose clothing. Sleeves, tr
 
 ## Custom ComfyUI workflows
 
-Every ComfyUI step (concept art, T-pose, texturing) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
+Every ComfyUI step (concept art, T-pose, 3D model, texturing) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
 
 1. **Start:** in the AI models tab, *Save it as a starting point…* saves a step's built-in workflow (with Brikstep's markers in place) as a file to drag into ComfyUI. A ComfyUI template works as well.
 2. **Mark the inputs:** Brikstep fills in the step's inputs before each run. In a text box, `{{prompt}}` is replaced by the entity's prompt. A node renamed (right-click, Title) to one of these is filled by Brikstep:
@@ -351,7 +358,7 @@ Every ComfyUI step (concept art, T-pose, texturing) can use a workflow the user 
 3. **Export:** the workflow is saved with ComfyUI's *Workflow > Export (API)* (the normal Save writes a different format, which Brikstep recognises and explains). The file is best kept in the project, for example in a `comfyui/` folder, so it is tracked by Git.
 4. **Choose it:** *Use a custom workflow…* in the AI models tab picks the file for a step; it is stored as a path relative to the project in `brikstep.imageOperations`. Brikstep checks the file when it is chosen and before every run, and shows what is missing (for example a node that still needs its title). *Use the built-in workflow* goes back.
 
-Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for texturing. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
+Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for 3D models and texturing. A workflow for the 3D model step can also save a picture (Save Image), which becomes the model's preview; it sets its own number of faces and always gets the whole picture, without a crop. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
 
 ## Rigging
 

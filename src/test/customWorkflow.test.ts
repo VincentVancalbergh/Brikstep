@@ -84,7 +84,7 @@ describe("results", () => {
 
 describe("starterWorkflow", () => {
   it("gives each built-in step a starting point that passes its own checks", () => {
-    for (const op of ['generate_concept_art', 'generate_tpose'] as const) {
+    for (const op of ['generate_concept_art', 'generate_tpose', 'generate_model'] as const) {
       const workflow = readApiWorkflow(JSON.stringify(starterWorkflow(op, 'model.safetensors')), `${op}.json`);
       checkInputs(workflow, IMAGE_STEP_IO[op].needs, `${op}.json`);
     }

@@ -7,6 +7,7 @@
  *   - workflows/aiModelsPanel.ts     the AI models tab (which model runs each step)
  *   - workflows/gameDesignEditor.ts  the Game Design tab (an editor for `*.gdd.md` files)
  *   - workflows/conceptArtPanel.ts   the Concept art tab
+ *   - workflows/entities3dPanel.ts   the 3D Entities tab
  *   - workflows/texturingPanel.ts    the Texturing tab
  *   - workflows/clothPanel.ts        the 3D to cloth tab
  *   - workflows/development.ts       the Development menu (the implementation plan)
@@ -21,6 +22,7 @@ import { showDevelopmentMenu } from './workflows/development';
 import { AiModelsPanel } from './workflows/aiModelsPanel';
 import { GameDesignEditorProvider } from './workflows/gameDesignEditor';
 import { ConceptArtPanel } from './workflows/conceptArtPanel';
+import { Entities3dPanel } from './workflows/entities3dPanel';
 import { TexturingPanel } from './workflows/texturingPanel';
 import { ClothPanel } from './workflows/clothPanel';
 import { plannedHtml } from './workflows/webviewHtml';
@@ -68,6 +70,8 @@ export function activate(context: vscode.ExtensionContext): void {
         return vscode.commands.executeCommand('brikstep.openGameDesign');
       case 'conceptArt':
         return ConceptArtPanel.show(extensionUri);
+      case 'entities3d':
+        return Entities3dPanel.show(extensionUri);
       case 'texturing':
         return TexturingPanel.show(extensionUri);
       case 'cloth':

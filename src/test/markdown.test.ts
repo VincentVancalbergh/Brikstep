@@ -44,7 +44,8 @@ function fullDesign(): DesignDocument {
         conceptImages: [{ value: 'assets/player/concept-1.png', chosen: true }, { value: 'assets/player/concept 2.png', chosen: false }],
         crop: { x: 10, y: 20, width: 300, height: 600 },
         tPoses: [],
-      } },
+      },
+      models: [{ value: 'assets/player/model-1.glb', chosen: false }, { value: '../old art/slime (final).glb', chosen: true }] },
     { id: 'king', name: 'Slime King', description: '', visualHints: [], animations: [], soundEffects: [], mechanics: {}, parentId: 'player' },
   ];
   doc.globalSystems = ['Absorption'];

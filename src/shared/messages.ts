@@ -273,6 +273,54 @@ export type ConceptFromWebview =
   | { type: 'editPrompt'; entityId: string; index: number; value: string }
   | { type: 'openGameDesign' };
 
+// ----- 3D Entities tab -----
+
+/** A 3D model of an entity, as the 3D Entities tab shows it. */
+export interface ModelView {
+  /** Its location, as stored in the design document. */
+  path: string;
+  chosen: boolean;
+  /** The webview address of its preview picture, when there is one. */
+  previewUri?: string;
+  /** True when the file is gone. */
+  missing: boolean;
+  /** For a model from the entity's Files list: its name and type. */
+  linked?: string;
+}
+
+/** One entity as the 3D Entities tab shows it. */
+export interface ModelEntityView {
+  id: string;
+  name: string;
+  description: string;
+  visualType?: VisualType;
+  /** The names of the 3D entities inside it that together make its mesh. */
+  parts: string[];
+  /** The picture its models are made from. */
+  source?: { uri: string; label: string };
+  models: ModelView[];
+  /** Why no model can be made yet, or null when one can. */
+  notReady: string | null;
+}
+
+export type Entities3dToWebview =
+  | { type: 'state'; documentName: string; entities: ModelEntityView[]; useConcept: boolean; running: boolean }
+  /** No design document is open yet, or it cannot be read. */
+  | { type: 'noDocument'; message: string }
+  | { type: 'status'; status: Status | null };
+
+export type Entities3dFromWebview =
+  | { type: 'ready' }
+  | { type: 'chooseDocument' }
+  | { type: 'openGameDesign' }
+  /** Whether entities without a T-pose use their concept image. */
+  | { type: 'useConcept'; value: boolean }
+  /** Make `count` models of about `faces` faces for every listed entity. */
+  | { type: 'run'; entityIds: string[]; count: number; faces: number }
+  | { type: 'choose'; entityId: string; path: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'revealFile'; path: string };
+
 // ----- Texturing tab -----
 
 /** A file the Texturing tab offers: a 3D model, a reference image, or a result. */

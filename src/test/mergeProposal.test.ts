@@ -19,7 +19,8 @@ function current(): DesignDocument {
     name: 'Deprave', tone: 'Grim', designPillars: ['Atmosphere'],
     levels: [{ id: 'crypt', name: 'Crypt', music: 'Choir' }],
     entities: [entity('ghoul', 'Ghoul', { description: 'Eats the dead.', mechanics: { HP: 40 },
-      conceptArt: { prompts: [{ value: 'a ghoul', chosen: true }], conceptImages: [], tPoses: [] } })],
+      conceptArt: { prompts: [{ value: 'a ghoul', chosen: true }], conceptImages: [], tPoses: [] },
+      models: [{ value: 'assets/ghoul/model-1.glb', chosen: true }] })],
   });
 }
 
@@ -87,6 +88,7 @@ describe("merge proposals", () => {
     const ghoul = doc.entities.find(e => e.id === 'ghoul')!;
     assert.equal(ghoul.description, 'A hungry corpse.');
     assert.equal(ghoul.conceptArt?.prompts[0].value, 'a ghoul');
+    assert.equal(ghoul.models?.[0].value, 'assets/ghoul/model-1.glb');
     assert.equal(doc.entities.find(e => e.name === 'Rat')!.parentId, 'ghoul');
     assert.ok(doc.levels.some(l => l.name === 'Ossuary' && l.parentId === 'crypt'));
     const text = serializeGdd(doc);

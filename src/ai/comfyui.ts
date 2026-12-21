@@ -3,12 +3,14 @@
  * ComfyUI runs on http://127.0.0.1:8188 by default. It uses a 'workflow' which is a JSON graph
  * of numbered nodes where each input either holds a value or points at another node's output as [nodeId, outputIndex].
  *
- * Two workflows are defined here, both tested against the models in ComfyUI's models folder:
+ * Three workflows are defined here, all tested against the models in ComfyUI's models folder:
  *   - buildFluxWorkflow: text prompt -> concept art (FLUX.1 schnell, fp8),
- *   - buildTPoseWorkflow: concept art + crop -> T-pose reference on a white background (Qwen-Image-Edit 2509, fp8).
+ *   - buildTPoseWorkflow: concept art + crop -> T-pose reference on a white background (Qwen-Image-Edit 2509, fp8),
+ *   - buildTrellisWorkflow: T-pose picture -> textured 3D model (Trellis.2).
  */
 
 import { ComfyError } from '../errors';
+import type { CropArea } from '../model/designDocument';
 import { ApiWorkflow, ComfyFileRef, filesInOutputs, INPUT_TITLES } from './customWorkflow';
 
 /**
@@ -79,12 +81,85 @@ export function buildTPoseWorkflow(imageName: string, crop: { x: number; y: numb
   };
 }
 
+/** The number of faces (triangles) a generated 3D model gets when the user does not choose one. */
+export const DEFAULT_MODEL_FACES = 50000;
+
+/**
+ * Builds the 3D model workflow: Trellis.2 makes a 3D model from one picture. It follows ComfyUI's
+ * own Trellis.2 template, in four stages: a rough block shape, a detailed surface, the colours, and
+ * then turning the very dense result (millions of faces) into a model a game can use, with the
+ * colours and the fine surface detail stored in texture pictures.
+ *
+ * Besides the Trellis.2 model it needs these files in ComfyUI: trellis_2_shape_vae and
+ * trellis_2_texture_vae (vae), dino_v3_L_naf (clip_vision) and birefnet (background_removal).
+ * @param imageName - The name ComfyUI gave the uploaded picture (see ComfyClient.uploadImage).
+ * @param seed - The random seed; different seeds give different models of the same picture.
+ * @param faces - About how many faces the finished model gets.
+ * @param model - The Trellis.2 file in ComfyUI's models/diffusion_models folder.
+ * @param crop - The part of the picture that shows the figure; the whole picture when left out.
+ */
+export function buildTrellisWorkflow(imageName: string, seed: number, faces = DEFAULT_MODEL_FACES, filenamePrefix = 'brikstep-model',
+  model = 'trellis_2_int8_convrot.safetensors', crop?: CropArea): Record<string, unknown> {
+  // The picture that is used: the loaded one (node 10), or the part of it cut out by node 14.
+  const picture = [crop ? '14' : '10', 0];
+  return {
+    // The models.
+    '1': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } }, // Trellis.2 itself
+    '2': { class_type: 'VAELoader', inputs: { vae_name: 'trellis_2_shape_vae_bf16.safetensors' } }, // Turns its shape data into a surface
+    '3': { class_type: 'VAELoader', inputs: { vae_name: 'trellis_2_texture_vae_bf16.safetensors' } }, // Turns its colour data into colours
+    '4': { class_type: 'CLIPVisionLoader', inputs: { clip_name: 'dino_v3_L_naf_fp32.safetensors' } }, // Looks at the picture
+    '5': { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: 'birefnet.safetensors' } },
+    // The picture: cut out the figure and place it large on black, as Trellis.2 expects.
+    '10': { class_type: 'LoadImage', inputs: { image: imageName } },
+    ...(crop ? { '14': { class_type: 'ImageCrop', inputs: { image: ['10', 0], width: crop.width, height: crop.height, x: crop.x, y: crop.y } } } : {}),
+    '11': { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['5', 0], image: picture, resolution: 1024 } },
+    '12': { class_type: 'ImageCropToMask', inputs: { images: picture, masks: ['11', 0], width: 1024, height: 1024, pad_factor: 1.1, grow_mask: 0, background: '#000000' } },
+    '13': { class_type: 'Trellis2Conditioning', inputs: { clip_vision_model: ['4', 0], image: ['12', 0] } },
+    // Stage 1: the rough shape, as blocks. (The CFG nodes match Trellis.2's original settings.)
+    '20': { class_type: 'CFGOverride', inputs: { model: ['1', 0], cfg: 1, start_percent: 0.667, end_percent: 1 } },
+    '21': { class_type: 'RescaleCFG', inputs: { model: ['20', 0], multiplier: 0.7 } },
+    '22': { class_type: 'ModelSamplingSD3', inputs: { model: ['21', 0], shift: 5 } },
+    '23': { class_type: 'EmptyTrellis2LatentStructure', inputs: { batch_size: 1 } },
+    '24': { class_type: 'KSampler', inputs: { model: ['22', 0], positive: ['13', 0], negative: ['13', 1], latent_image: ['23', 0], seed, steps: 12, cfg: 7.5, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } },
+    '25': { class_type: 'VaeDecodeStructureTrellis2', inputs: { samples: ['24', 0], vae: ['2', 0], resolution: '32' } },
+    // Stage 2: the detailed surface, first coarse, then refined.
+    '30': { class_type: 'CFGOverride', inputs: { model: ['1', 0], cfg: 1, start_percent: 0.769, end_percent: 1 } },
+    '31': { class_type: 'RescaleCFG', inputs: { model: ['30', 0], multiplier: 0.5 } },
+    '32': { class_type: 'Trellis2ShapeStage', inputs: { positive: ['13', 0], negative: ['13', 1], voxel: ['25', 0] } },
+    '33': { class_type: 'KSampler', inputs: { model: ['31', 0], positive: ['32', 0], negative: ['32', 1], latent_image: ['32', 2], seed, steps: 20, cfg: 7.5, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } },
+    '34': { class_type: 'Trellis2UpsampleStage', inputs: { positive: ['32', 0], negative: ['32', 1], shape_latent: ['33', 0], vae: ['2', 0], target_resolution: 1024 } },
+    '35': { class_type: 'KSampler', inputs: { model: ['31', 0], positive: ['34', 0], negative: ['34', 1], latent_image: ['34', 2], seed, steps: 12, cfg: 7.5, sampler_name: 'euler', scheduler: 'simple', denoise: 1 } },
+    '36': { class_type: 'VaeDecodeShapeTrellis', inputs: { samples: ['35', 0], vae: ['2', 0] } },
+    // Stage 3: the colours.
+    '40': { class_type: 'Trellis2TextureStage', inputs: { positive: ['34', 0], negative: ['34', 1], shape_latent: ['35', 0] } },
+    '41': { class_type: 'KSampler', inputs: { model: ['1', 0], positive: ['40', 0], negative: ['40', 1], latent_image: ['40', 2], seed, steps: 12, cfg: 1, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } },
+    '42': { class_type: 'VaeDecodeTextureTrellis', inputs: { samples: ['41', 0], vae: ['3', 0], shape_subdivides: ['36', 1] } },
+    // Stage 4: a clean closed surface, fewer faces, and a flat layout (UV) for the texture pictures.
+    '50': { class_type: 'RemeshMesh', inputs: { mesh: ['36', 0], resolution: 768, sign_mode: 'solid', 'sign_mode.fill': 20, 'sign_mode.qef': false, band: 1, project_back: 0, fix_poles: false, smooth_iters: 20, drop_small_components: 0.01, precluster_max_verts: 20000000 } },
+    '51': { class_type: 'DecimateMesh', inputs: { mesh: ['50', 0], target_face_count: faces, placement_mode: 'midpoint' } },
+    '52': { class_type: 'MeshSmoothNormals', inputs: { mesh: ['51', 0], crease_angle: 180 } },
+    '53': { class_type: 'UnwrapMesh', inputs: { mesh: ['52', 0], segmenter: 'pec', resolution: 2048, padding: 1, weld_distance: 0.0002 } },
+    // The texture pictures: colours, shininess, and a normal map with the detail of the dense surface.
+    '54': { class_type: 'BakeTextureFromVoxel', inputs: { mesh: ['53', 0], voxel_colors: ['42', 0], reference_mesh: ['36', 0], texture_size: 2048 } },
+    '55': { class_type: 'BakeNormalMapFromMesh', inputs: { low_poly: ['53', 0], high_poly: ['50', 0], resolution: 2048, cage_distance: 0.05, ignore_backfaces: true } },
+    '56': { class_type: 'ApplyTextureToMesh', inputs: { mesh: ['53', 0], base_color: ['54', 0], metallic: ['54', 1], roughness: ['54', 2], normal_map: ['55', 0] } },
+    '57': { class_type: 'MeshSmoothNormals', inputs: { mesh: ['56', 0], crease_angle: 180 } },
+    '58': { class_type: 'SaveGLB', inputs: { mesh: ['57', 0], filename_prefix: filenamePrefix } }, // Saves the .glb
+    // A preview picture: the model from the front, both sides and the back, next to each other.
+    '60': { class_type: 'CreateCameraInfo', inputs: { mode: 'orbit', 'mode.yaw': 0, 'mode.pitch': 10, 'mode.distance': 1.7, target_x: 0, target_y: 0, target_z: 0, roll: 0, fov: 35, zoom: 1, camera_type: 'perspective', mesh: ['57', 0] } },
+    '61': { class_type: 'CreateCameraOrbit', inputs: { camera_info: ['60', 0], count: 4, yaw: 360, pitch: 0, poles: 'none' } },
+    '62': { class_type: 'RenderMesh', inputs: { mesh: ['57', 0], mode: 'auto', width: 512, height: 512, background: '#808080', camera_info: ['61', 0] } },
+    '63': { class_type: 'ImageGrid', inputs: { images: ['62', 0], columns: 4, cell_width: 512, cell_height: 512, padding: 0 } },
+    '64': { class_type: 'SaveImage', inputs: { images: ['63', 0], filename_prefix: `${filenamePrefix}-preview` } },
+  };
+}
+
 /**
  * A built-in workflow with Brikstep's markers in place, saved for the user as a starting point for a
  * custom workflow: open it in ComfyUI, change it, and save it with Export (API).
  * The prompt box holds {{prompt}}, and the nodes Brikstep fills are titled "Brikstep image" and so on.
  */
-export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tpose', model: string): ApiWorkflow {
+export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tpose' | 'generate_model', model: string): ApiWorkflow {
   const titled = (graph: Record<string, unknown>, titles: Record<string, string>): ApiWorkflow => {
     const workflow = graph as ApiWorkflow;
     for (const [id, title] of Object.entries(titles)) { workflow[id]._meta = { title }; }
@@ -92,6 +167,9 @@ export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tp
   };
   if (operation === 'generate_concept_art') {
     return titled(buildFluxWorkflow('{{prompt}}', 0, 768, 1024, 'brikstep-concept', model), { '2': INPUT_TITLES.prompt });
+  }
+  if (operation === 'generate_model') {
+    return titled(buildTrellisWorkflow('example.png', 0, DEFAULT_MODEL_FACES, 'brikstep-model', model), { '10': INPUT_TITLES.image });
   }
   // The padding for the arms is worked out from the crop in the built-in version; here it is a fixed 300 pixels.
   const tpose = titled(buildTPoseWorkflow('example.png', { x: 0, y: 0, width: 750, height: 1024 }, 0, 'brikstep-tpose', model),

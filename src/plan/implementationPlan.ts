@@ -217,7 +217,7 @@ export function planMilestones(doc: DesignDocument): Milestone[] {
         id: 'asset-loader', title: 'Build the asset loader with placeholders', dependsOn: ['setup-tests'], read: [],
         goal: 'One place that gives the asset for an entity, level or UI element: the generated one when it exists, otherwise a placeholder made in code.',
         steps: [
-          'Brikstep stores generated files in assets/<entity id>/; the design document marks the chosen ones with [x] under each entity\'s Concept art. Read the chosen file from there when it exists.',
+          'Brikstep stores generated files in assets/<entity id>/; the design document marks the chosen ones with [x] under each entity\'s Concept art and 3D models. Read the chosen file from there when it exists.',
           'Items can also list existing files under "#### Files" in the design document, as "- [name](path) (type)", with paths relative to the design document\'s folder (types such as Low-Poly Model, Texture, Sprite Sheet, Level File, Music or Game-Ready Art). Use a listed file of the right type when there is one.',
           'When there is no file, make a placeholder in code: a coloured box, capsule or rectangle with the name written on it (a different colour per entity), a short beep for a sound effect, silence for music.',
           'Give every asset a name (entity ID plus what it is, such as "ghoul/walk") so missing ones can be listed.',
@@ -777,8 +777,8 @@ export function taskPrompt(planText: string, entry: PlanEntry, doc: DesignDocume
     '',
     ...(excerpts.length > 0 ? [`## From the design document (${gddFile})`, '', ...excerpts, ''] : []),
     // Linked files are the art, models, music and level files that already exist for these items.
-    ...(excerpts.some(e => e.includes('#### Files')) ? [
-      `The files listed under "Files" already exist: use them instead of making placeholders. Their paths are relative to the folder of ${gddFile}.`, ''] : []),
+    ...(excerpts.some(e => /^#### (Files|3D models)$/m.test(e)) ? [
+      `The files listed under "Files" and "3D models" already exist: use them instead of making placeholders. Their paths are relative to the folder of ${gddFile}.`, ''] : []),
     `When you are done, update this task in ${planFile} (Status and Notes), commit, and report in a few sentences what you did and what the tests show.`,
   ].join('\n');
 }
@@ -791,7 +791,12 @@ function excerpt(doc: DesignDocument, ref: ReadRef): string {
     return text ? `### ${readText(doc, ref)}\n\n${text}` : '';
   }
   if ('entity' in ref) {
-    return chainOf(doc.entities, ref.entity).map(e => { const copy = structuredClone(e); delete copy.conceptArt; return serializeEntity(copy); }).join('\n\n');
+    return chainOf(doc.entities, ref.entity).map(e => {
+      const copy = structuredClone(e);
+      delete copy.conceptArt;
+      copy.models = copy.models?.filter(m => m.chosen);   // of the generated models, only the chosen one is for the game
+      return serializeEntity(copy);
+    }).join('\n\n');
   }
   if ('level' in ref) { return chainOf(doc.levels, ref.level).map(serializeLevel).join('\n\n'); }
   if ('event' in ref) { return serializeEvent(doc.events.find(e => e.id === ref.event)!); }

@@ -104,6 +104,15 @@ td.entity-cell { min-width: 140px; }
 .crop-preview { display: block; border: 1px solid var(--vscode-panel-border); }
 .waiting { color: var(--vscode-descriptionForeground); font-style: italic; }
 
+/* 3D Entities: a model's preview is a strip of four views, so it is wide and low. */
+.thumb.still { cursor: default; }
+.model-option { max-width: 100%; }
+button.model-pick { display: block; max-width: 100%; min-height: 40px; padding: 0; border: 2px solid var(--vscode-panel-border); border-radius: 2px; background: var(--vscode-editorWidget-background); color: inherit; cursor: pointer; overflow: hidden; }
+button.model-pick.chosen { border-color: var(--vscode-focusBorder); }
+button.model-pick img { display: block; max-width: 100%; max-height: 128px; }
+.no-preview { display: block; padding: 10px 12px; word-break: break-all; }
+.model-caption { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 0.9em; margin-top: 2px; }
+
 /* Crop dialog. */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .dialog { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); padding: 12px 16px; max-height: 95vh; display: flex; flex-direction: column; gap: 8px; }

@@ -182,6 +182,13 @@ export class TexturingPanel {
       if (at >= 0) { meshes.splice(at, 1); }
       meshes.unshift({ path: file.path, label: `${file.name || file.path} (linked ${file.type})` });
     }
+    // Before all of them comes the model chosen in the 3D Entities tab.
+    const chosenModel = chosenValue(entity?.models);
+    if (chosenModel) {
+      const at = meshes.findIndex(m => m.path === chosenModel);
+      if (at >= 0) { meshes.splice(at, 1); }
+      meshes.unshift({ path: chosenModel, label: `${chosenModel} (chosen 3D model)` });
+    }
     if (!this.mesh && meshes.length > 0) { this.mesh = meshes.find(m => !m.path.includes('/textured-'))?.path ?? meshes[0].path; }
     if (this.mesh && !meshes.some(m => m.path === this.mesh)) { meshes.unshift({ path: this.mesh, label: this.mesh }); }
 

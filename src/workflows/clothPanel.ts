@@ -4,7 +4,7 @@
  * (media/blender/cloth.py) with the user's own Blender, without its window.
  *
  * The user picks an entity (Cloth entities come first), the model to convert (by default the
- * entity's linked model), optionally the body it hangs on (a model of the entity it is a part
+ * entity's chosen or linked model), optionally the body it hangs on (a model of the entity it is a part
  * of), which faces to keep, what to pin, and how many faces the result gets. Results are saved as
  * assets/<entity id>/cloth-<time>.glb (with a .blend next to it) and listed in the tab, where one
  * can be linked in the entity's Files list as its "Cloth Mesh".
@@ -16,7 +16,7 @@ import { DesignDocument, Entity, assemblyOf, isMeshType } from '../model/designD
 import type { ClothFromWebview, ClothToWebview, ClothFile } from '../shared/messages';
 import { changeDesign, chooseDesignDocument, readDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { linkedFilesOf } from '../pipeline/conceptArt';
+import { chosenValue, linkedFilesOf } from '../pipeline/conceptArt';
 import { MESH_EXTENSIONS } from '../ai/customWorkflow';
 import { errorMessage } from '../errors';
 import { blenderPath, saveBlenderPath } from '../settings';
@@ -154,11 +154,16 @@ export class ClothPanel {
     }
   }
 
-  /** The models of an entity: those linked in its Files list first, then those in its assets folder. */
+  /**
+   * The models of an entity: the one chosen in the 3D Entities tab first, then those linked in its
+   * Files list, then the others in its assets folder.
+   */
   private async modelsOf(entity: Entity | undefined, folder: string, skipResults: boolean): Promise<ClothFile[]> {
-    const files: ClothFile[] = entity
-      ? LINKED_MODELS.flatMap(type => linkedFilesOf(entity, [type])).map(f => ({ path: f.path, label: `${f.name || f.path} (linked ${f.type})` }))
-      : [];
+    const chosen = chosenValue(entity?.models);
+    const files: ClothFile[] = chosen ? [{ path: chosen, label: `${chosen} (chosen 3D model)` }] : [];
+    for (const f of entity ? LINKED_MODELS.flatMap(type => linkedFilesOf(entity, [type])) : []) {
+      if (!files.some(x => x.path === f.path)) { files.push({ path: f.path, label: `${f.name || f.path} (linked ${f.type})` }); }
+    }
     for (const path of await this.filesIn(folder, MESH_EXTENSIONS)) {
       if (skipResults && path.split('/').pop()!.startsWith('cloth-')) { continue; }
       if (!files.some(f => f.path === path)) { files.push({ path, label: path }); }

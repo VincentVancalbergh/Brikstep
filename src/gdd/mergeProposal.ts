@@ -63,10 +63,11 @@ export interface MergeProposal {
   sections: ProposalSection[];
 }
 
-/** A copy of an entity without its concept art, which merges never touch. */
+/** A copy of an entity without its concept art and 3D models, which merges never touch. */
 function withoutArt(entity: Entity): Entity {
   const copy = structuredClone(entity);
   delete copy.conceptArt;
+  delete copy.models;
   return copy;
 }
 
@@ -383,9 +384,10 @@ function applySection(doc: DesignDocument, section: ProposalSection): void {
     case 'entity': {
       const id = section.key.slice('entity:'.length);
       const entity = proposed ? parseEntityBlock(proposed) : undefined;
-      // Concept art is not part of the proposal; keep what the entity already has.
-      const art = doc.entities.find(e => e.id === id)?.conceptArt;
-      if (entity && art && !entity.conceptArt) { entity.conceptArt = art; }
+      // Concept art and 3D models are not part of the proposal; keep what the entity already has.
+      const existing = doc.entities.find(e => e.id === id);
+      if (entity && existing?.conceptArt && !entity.conceptArt) { entity.conceptArt = existing.conceptArt; }
+      if (entity && existing?.models && !entity.models) { entity.models = existing.models; }
       replaceItem(doc.entities, id, entity);
       break;
     }

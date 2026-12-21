@@ -584,6 +584,7 @@ function updateEntityEditor(doc: DesignDocument): void {
   entityInfo.textContent = [
     parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level',
     art ? `Concept art: ${art.prompts.length} prompts, ${art.conceptImages.length} images, ${art.tPoses.length} T-poses` : '',
+    entity.models ? `3D models: ${entity.models.length}` : '',
   ].filter(Boolean).join(' · ');
   entityFiles.update(entity.files ?? [], fileTypesFor('entities', entity.visualType), missingFiles);
   entityMoves.replaceChildren(entityTree.moveButtons());

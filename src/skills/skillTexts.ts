@@ -151,7 +151,7 @@ The UI, the levels, the entities, the events and the questchains are trees store
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
-**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, for an event change it in every quest that names it, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art and Files to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
+**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, for an event change it in every quest that names it, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art, 3D models and Files to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
 
 ### A UI element
 
@@ -178,7 +178,7 @@ Every character, enemy, item and object.
 - An entity inherits the mechanics of its parents and overrides one by giving it again.
 - \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
 - An optional \`#### Files\` after Mechanics (see Files below).
-- \`#### Concept art\` is written by Brikstep's concept art workflow; see the brikstep-workflows skill before touching it.
+- \`#### Concept art\` and, after it, \`#### 3D models\` are written by Brikstep's Concept art and 3D Entities workflows; see the brikstep-workflows skill before touching them.
 
 ### An event
 
@@ -221,7 +221,7 @@ ${exampleDocument().trim()}
 - Any property other than the ones listed (put extra information in the description instead).
 - A mechanic or a level or UI property without \`name: value\`.
 - Text directly under \`## UI\`, \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
-- More than one ticked \`[x]\` in one concept art list.
+- More than one ticked \`[x]\` in one concept art list or among the 3D models.
 `;
 }
 
@@ -234,7 +234,7 @@ function workflowsSkill(): string {
   }).join('\n');
 
   return header('brikstep-workflows',
-    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results, cloth meshes and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
+    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results, 3D models, cloth meshes and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
 # Helping with the Brikstep workflows
 
 Brikstep is a VS Code extension that takes a game from a design document to assets. The design document (\`*.gdd.md\`) is the centre of everything; its format is described in the **brikstep-design-document** skill, which you must follow for every edit of a \`.gdd.md\` file. Brikstep itself runs the AI models and ComfyUI; your part is the text the user reviews and steers.
@@ -251,7 +251,7 @@ ${checkCommand('brikstep-workflows', 'path/to/game.import-2026-01-01-1200.merge.
 ## Files of a project
 
 - \`<game>.gdd.md\`: the design document.
-- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`textured-<time>-<seed>.glb\`, \`cloth-<time>.glb\` and \`.blend\` (single-layer cloth meshes from the 3D to cloth tab). Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
+- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`model-<time>-<seed>.glb\` (a 3D model, with a preview picture of the same name next to it), \`textured-<time>-<seed>.glb\`, \`cloth-<time>.glb\` and \`.blend\` (single-layer cloth meshes from the 3D to cloth tab). Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
 - \`<game>.import-<date>-<time>.merge.json\`: merge proposals written by GDD Import.
 - \`comfyui/*.json\` (by convention): custom ComfyUI workflows.
 - \`.vscode/settings.json\`: Brikstep's AI model choices.
@@ -285,6 +285,7 @@ Per entity, the design document keeps the pipeline's results under \`#### Concep
 - **Concept images** and **T-poses** list files Brikstep generated, and linked files (from the entity's \`#### Files\`) the user chose in the Concept art tab. Only tick or untick them (\`[x]\` / \`[ ]\`) when the user asks; never add, invent or edit image paths. A path with spaces is written as \`![label](<path with spaces.png>)\`.
 - **Crop** is the rectangle around the figure in the chosen concept image (x, y, width, height in whole pixels); the T-pose step starts from it.
 - To offer an existing picture or prompt to the pipeline, link it under the entity's \`#### Files\` with the type Concept, Cropped Concept, T-Pose or Prompt (a text file holding the prompt); the Concept art tab then offers it as an option.
+- The 3D Entities tab makes 3D models from the chosen T-pose. They are listed under the entity's own heading \`#### 3D models\`, after its concept art, as links: \`- [x] [Model 1](assets/knight/model-1734000001000-9.glb)\`. The same rules hold: at most one is ticked, and paths are never invented or edited.
 - A good prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
 
 ## Implementation plan (building the game)
