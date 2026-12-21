@@ -18,7 +18,7 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { DesignDocument, Entity, GameEvent, Level, Quest, UiElement, createEmptyDesign, removeQuest } from '../model/designDocument';
+import { DesignDocument, Entity, GameEvent, Level, Quest, TreeKey, UiElement, createEmptyDesign, removeQuest } from '../model/designDocument';
 import { SIMPLE_FIELDS, getField, setField, GDD_SECTIONS } from '../model/fields';
 import { depthFirst } from '../model/tree';
 import { alignIds, mergeDesign, normalize, same } from './merge';
@@ -178,64 +178,50 @@ function sameValue(kind: SectionKind, imported: string, current: string): boolea
     return imported.split('\n').every(item => !item.trim() || items.some(c => same(c, item)));
   }
   if (same(imported, current)) { return true; }
-  if ((kind === 'level' || kind === 'ui' || kind === 'entity') && current) {
-    // A level or entity adds nothing when merging it in changes nothing and differs nowhere.
-    try {
-      const target = createEmptyDesign();
-      const incoming = createEmptyDesign();
-      if (kind === 'ui') {
-        target.ui = [parseUiBlock(current)];
-        incoming.ui = [{ ...parseUiBlock(imported), id: target.ui[0].id, name: target.ui[0].name }];
-        if (target.ui[0].parentId) { incoming.ui[0].parentId = target.ui[0].parentId; } else { delete incoming.ui[0].parentId; }
-      } else if (kind === 'level') {
-        target.levels = [parseLevelBlock(current)];
-        incoming.levels = [{ ...parseLevelBlock(imported), id: target.levels[0].id, name: target.levels[0].name }];
-        if (target.levels[0].parentId) { incoming.levels[0].parentId = target.levels[0].parentId; } else { delete incoming.levels[0].parentId; }
-      } else {
-        target.entities = [parseEntityBlock(current)];
-        incoming.entities = [{ ...parseEntityBlock(imported), id: target.entities[0].id, name: target.entities[0].name }];
-        if (target.entities[0].parentId) { incoming.entities[0].parentId = target.entities[0].parentId; } else { delete incoming.entities[0].parentId; }
-      }
-      const before = serializeGdd(target);
-      const summary = mergeDesign(target, incoming);
-      return summary.conflicts.length === 0 && serializeGdd(target) === before;
-    } catch {
-      return false;
-    }
+  if (!isBlockKind(kind)) { return normalize(current).includes(normalize(imported)); }
+  if (!current) { return false; }
+  // An item of a tree adds nothing when merging it in changes nothing and differs nowhere.
+  try {
+    const merged = mergeBlocks(kind, current, imported);
+    return !merged.changed && merged.conflicts === 0;
+  } catch {
+    return false;
   }
-  if ((kind === 'event' || kind === 'quest') && current) {
-    try {
-      const merged = mergeBlocks(kind, current, imported);
-      return merged.conflicts === 0 && same(merged.text, current);
-    } catch {
-      return false;
-    }
-  }
-  return kind !== 'level' && kind !== 'ui' && kind !== 'entity' && kind !== 'event' && kind !== 'quest' && normalize(current).includes(normalize(imported));
+}
+
+/** The kinds of section that hold one item of a tree, as a block of Markdown. */
+type BlockKind = 'ui' | 'level' | 'entity' | 'event' | 'quest';
+
+/** For each of those kinds: the list its items are in, and how a block is read and written. */
+const BLOCKS: { [K in BlockKind]: { tree: TreeKey; parse: (text: string) => any; serialize: (item: any) => string } } = {
+  ui: { tree: 'ui', parse: parseUiBlock, serialize: serializeUiElement },
+  level: { tree: 'levels', parse: parseLevelBlock, serialize: serializeLevel },
+  entity: { tree: 'entities', parse: parseEntityBlock, serialize: serializeEntity },
+  event: { tree: 'events', parse: parseEventBlock, serialize: serializeEvent },
+  quest: { tree: 'quests', parse: parseQuestBlock, serialize: serializeQuest },
+};
+
+function isBlockKind(kind: SectionKind): kind is BlockKind {
+  return kind in BLOCKS;
 }
 
 /**
- * Merges what an import says about an event or quest into its proposed block, with the merge rules.
+ * Merges what an import says about an item of a tree into its proposed block, with the merge rules.
  * The name, ID and parent stay as proposed; only the other fields are filled in and added to.
  */
-function mergeBlocks(kind: 'event' | 'quest', proposed: string, imported: string): { text: string; conflicts: number } {
-  const target = createEmptyDesign();
-  const incoming = createEmptyDesign();
-  // The parent is not in these two small documents, so it is taken off while merging.
-  if (kind === 'event') {
-    const { parentId, ...event } = parseEventBlock(proposed);
-    const { parentId: _, ...other } = parseEventBlock(imported);
-    target.events = [event];
-    incoming.events = [{ ...other, id: event.id, name: event.name }];
-    const conflicts = mergeDesign(target, incoming).conflicts.length;
-    return { text: serializeEvent({ ...target.events[0], ...(parentId ? { parentId } : {}) }), conflicts };
-  }
-  const { parentId, ...quest } = parseQuestBlock(proposed);
-  const { parentId: _, ...other } = parseQuestBlock(imported);
-  target.quests = [quest];
-  incoming.quests = [{ ...other, id: quest.id, name: quest.name }];
-  const conflicts = mergeDesign(target, incoming).conflicts.length;
-  return { text: serializeQuest({ ...target.quests[0], ...(parentId ? { parentId } : {}) }), conflicts };
+function mergeBlocks(kind: BlockKind, proposed: string, imported: string): { text: string; changed: boolean; conflicts: number } {
+  const { tree, parse, serialize } = BLOCKS[kind];
+  const item = parse(proposed);
+  const before = serialize(item);
+  // The two are merged in small documents of their own. Their parent is not in there, and items are
+  // matched by name inside the same parent, so the parent is taken off and put back afterwards.
+  const { parentId, ...own } = item;
+  const { parentId: _, ...other } = parse(imported);
+  const target: DesignDocument = { ...createEmptyDesign(), [tree]: [own] };
+  const incoming: DesignDocument = { ...createEmptyDesign(), [tree]: [{ ...other, id: own.id, name: own.name }] };
+  const { conflicts } = mergeDesign(target, incoming);
+  const text = serialize({ ...target[tree][0], ...(parentId ? { parentId } : {}) });
+  return { text, changed: text !== before, conflicts: conflicts.length };
 }
 
 /** "Europe / France / Paris": a level (or UI element) with the names of the ones it is inside. */
@@ -306,42 +292,13 @@ export function addImported(section: ProposalSection, index: number): void {
       section.proposed = items.join('\n');
       break;
     }
-    case 'level': {
-      const target = blankDesign();
-      target.levels = [parseLevelBlock(proposed)];
-      const incoming = blankDesign();
-      incoming.levels = [{ ...parseLevelBlock(value), id: target.levels[0].id }];
-      // The parent is kept as proposed; merging only fills in and adds.
-      if (target.levels[0].parentId) { incoming.levels[0].parentId = target.levels[0].parentId; } else { delete incoming.levels[0].parentId; }
-      incoming.levels[0].name = target.levels[0].name;
-      mergeDesign(target, incoming);
-      section.proposed = serializeLevel(target.levels[0]);
-      break;
-    }
-    case 'ui': {
-      const target = blankDesign();
-      target.ui = [parseUiBlock(proposed)];
-      const incoming = blankDesign();
-      incoming.ui = [{ ...parseUiBlock(value), id: target.ui[0].id, name: target.ui[0].name }];
-      if (target.ui[0].parentId) { incoming.ui[0].parentId = target.ui[0].parentId; } else { delete incoming.ui[0].parentId; }
-      mergeDesign(target, incoming);
-      section.proposed = serializeUiElement(target.ui[0]);
-      break;
-    }
+    case 'ui':
+    case 'level':
+    case 'entity':
     case 'event':
     case 'quest':
       section.proposed = mergeBlocks(section.kind, proposed, value).text;
       break;
-    case 'entity': {
-      const target = blankDesign();
-      target.entities = [parseEntityBlock(proposed)];
-      const incoming = blankDesign();
-      incoming.entities = [{ ...parseEntityBlock(value), id: target.entities[0].id, name: target.entities[0].name }];
-      delete incoming.entities[0].parentId;
-      mergeDesign(target, incoming);
-      section.proposed = serializeEntity(target.entities[0]);
-      break;
-    }
   }
 }
 
@@ -349,10 +306,6 @@ function importedValue(section: ProposalSection, index: number): string {
   const item = section.imported[index];
   if (!item) { throw new Error('Unknown imported value'); }
   return item.value;
-}
-
-function blankDesign(): DesignDocument {
-  return createEmptyDesign();
 }
 
 // ---------------------------------------------------------------------------------------------

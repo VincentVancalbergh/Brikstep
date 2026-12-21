@@ -118,3 +118,45 @@ describe("merge proposals with UI elements", () => {
     assert.deepEqual(current.ui, [{ id: 'hud', name: 'HUD', kind: 'HUD' }, { id: 'y', name: 'Mana bar', parentId: 'hud', visualHints: ['blue'] }]);
   });
 });
+
+describe("merge proposals with nested items", () => {
+  // The parent of a nested item is not part of its own block, which once made merging lose the item itself.
+  const nested = (): DesignDocument => design({
+    ui: [{ id: 'hud', name: 'HUD' }, { id: 'bar', name: 'Health bar', parentId: 'hud', description: 'Shows health.', visualHints: ['red'] }],
+    levels: [{ id: 'crypt', name: 'Crypt' }, { id: 'gate', name: 'Gate', parentId: 'crypt', description: 'Iron bars.', properties: { Light: 'dim' } }],
+    entities: [entity('enemy', 'Enemy'), entity('rat', 'Rat', { parentId: 'enemy', mechanics: { HP: 4 } })],
+  });
+
+  it("Add Imported merges into a nested level, UI element and entity, keeping their ID, parent and content", () => {
+    const imported = design({
+      ui: [{ id: 'h', name: 'HUD' }, { id: 'b', name: 'Health bar', parentId: 'h', kind: 'Bar', visualHints: ['Red', 'glowing'] }],
+      levels: [{ id: 'c', name: 'Crypt' }, { id: 'g', name: 'Gate', parentId: 'c', music: 'Drums', description: 'A wooden door.', properties: { Climate: 'cold' } }],
+      entities: [entity('e', 'Enemy'), entity('r', 'Rat', { parentId: 'e', mechanics: { speed: 2 } })],
+    });
+    const proposal = createProposal(nested(), [{ source: 'notes.md', design: imported }], 'game.gdd.md');
+    assert.deepEqual(proposal.sections.map(s => s.key), ['ui:bar', 'level:gate', 'entity:rat']);
+    for (const section of proposal.sections) {
+      keepCurrent(section);
+      addImported(section, 0);
+      const once = section.proposed;
+      addImported(section, 0);
+      assert.equal(section.proposed, once, `${section.key}: adding twice changes nothing more`);
+    }
+    const doc = nested();
+    applyProposal(doc, proposal);
+    assert.deepEqual(doc.ui, [{ id: 'hud', name: 'HUD' }, { id: 'bar', name: 'Health bar', parentId: 'hud', kind: 'Bar', description: 'Shows health.', visualHints: ['red', 'glowing'] }]);
+    assert.deepEqual(doc.levels, [{ id: 'crypt', name: 'Crypt' }, { id: 'gate', name: 'Gate', parentId: 'crypt', music: 'Drums', description: 'Iron bars.', properties: { Light: 'dim', Climate: 'cold' } }]);
+    assert.deepEqual(doc.entities, [entity('enemy', 'Enemy'), entity('rat', 'Rat', { parentId: 'enemy', mechanics: { HP: 4, speed: 2 } })]);
+  });
+
+  it("leaves out nested items the import says nothing new about, but lists real differences", () => {
+    const lessSaid = design({
+      ui: [{ id: 'h', name: 'HUD' }, { id: 'b', name: 'Health bar', parentId: 'h', visualHints: ['Red'] }],
+      levels: [{ id: 'c', name: 'Crypt' }, { id: 'g', name: 'Gate', parentId: 'c', description: 'iron bars.' }],
+      entities: [entity('e', 'Enemy'), entity('r', 'Rat', { parentId: 'e' })],
+    });
+    assert.deepEqual(createProposal(nested(), [{ source: 'notes.md', design: lessSaid }], 'game.gdd.md').sections, []);
+    lessSaid.levels[1].description = 'A wooden door.';
+    assert.deepEqual(createProposal(nested(), [{ source: 'notes.md', design: lessSaid }], 'game.gdd.md').sections.map(s => s.key), ['level:gate']);
+  });
+});
