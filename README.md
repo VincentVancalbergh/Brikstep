@@ -300,6 +300,8 @@ Brikstep takes a written description of a character, entity, level or level area
 3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied. When chosing they must crop the concept art to the figure to be used as base for the next step.
 4. **Concept art to T-pose:** for the chosen concept, the background is removed and the figure is turned into a T-pose reference (suggested Qwen-Image-Edit (2509 release, fp8)).
 
+- **Looking and choosing:** clicking a picture shows it large, with buttons to go to the previous or next option. *Choose* continues with a picture, and *Unselect* undoes that, so nothing is chosen in that step (a chosen prompt can be unselected too). Unselecting a concept image also removes its crop; unselecting a linked file takes it out of the results, while it stays an option.
+- **Description:** an entity's description can be edited in its row in the Concept art tab, so a missing one can be written without looking the entity up in the Game Design tab.
 - **Linked files:** files linked in an entity's Files list (see Tree editing) are offered as options of the steps they fit, after the generated ones and marked "linked", so work made before Brikstep is used instead of generated again:
   - a **Prompt** file (a short text file) is a prompt option, showing the text in the file;
   - a **Concept** or **Cropped Concept** is a concept image option;

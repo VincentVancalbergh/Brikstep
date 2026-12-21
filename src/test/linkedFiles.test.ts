@@ -9,7 +9,7 @@ import { join } from "path";
 import { createEmptyDesign, changeId, fileTypesFor, FILE_TYPES, LinkedFile } from "../model/designDocument";
 import { parseGdd, serializeGdd } from "../gdd/markdown";
 import { storedPath, fullPath, nameOfFile, missingFiles } from "../linkedFiles";
-import { stepOptions, chooseOption, notReadyReason } from "../pipeline/conceptArt";
+import { stepOptions, chooseOption, unchooseOption, notReadyReason } from "../pipeline/conceptArt";
 
 const FILES: LinkedFile[] = [
   { name: "Front view", type: "Concept", path: "assets/slime/front.png" },
@@ -114,5 +114,29 @@ describe("linked files in the concept art pipeline", () => {
     chooseOption(entity, "conceptImages", stepOptions(entity, "conceptImages").findIndex(o => o.value === "../art/bat.png"));
     assert.equal((entity.conceptArt as { crop?: unknown }).crop, undefined, "a plain Concept still needs cropping");
     assert.equal(stepOptions(entity, "conceptImages").length, 3, "chosen files are not offered twice");
+  });
+});
+
+describe("unchooseOption", () => {
+  const files = [{ name: "Old", type: "Cropped Concept", path: "../old.png" }];
+  const entity = () => ({ id: "bat", name: "Bat", description: "", visualHints: [], animations: [], soundEffects: [], mechanics: {}, files,
+    conceptArt: { prompts: [], conceptImages: [{ value: "a.png", chosen: false }], tPoses: [] } });
+
+  it("takes a linked image and its crop back out, leaving it as an option", () => {
+    const e = entity();
+    chooseOption(e, "conceptImages", 1, undefined, { width: 100, height: 200 });
+    assert.equal(e.conceptArt.conceptImages.length, 2);
+    unchooseOption(e, "conceptImages", 1);
+    assert.deepEqual(e.conceptArt, entity().conceptArt);
+    assert.deepEqual(stepOptions(e, "conceptImages").map(o => [o.value, o.chosen]), [["a.png", false], ["../old.png", false]]);
+  });
+
+  it("keeps a generated image, and ignores an option that is not chosen", () => {
+    const e = entity();
+    chooseOption(e, "conceptImages", 0);
+    unchooseOption(e, "conceptImages", 1);
+    assert.equal(e.conceptArt.conceptImages[0].chosen, true);
+    unchooseOption(e, "conceptImages", 0);
+    assert.deepEqual(e.conceptArt.conceptImages, [{ value: "a.png", chosen: false }]);
   });
 });

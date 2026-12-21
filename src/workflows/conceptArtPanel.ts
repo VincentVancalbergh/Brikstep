@@ -23,7 +23,7 @@ import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, remem
 import { webviewHtml } from './webviewHtml';
 import {
   ensureState, addChoice, chosenValue, setCrop, notReadyReason,
-  buildPromptRequest, cleanPrompt, CONCEPT_STEPS, stepOptions, chooseOption, linkedFilesOf, LINKED_TYPES, StepOption,
+  buildPromptRequest, cleanPrompt, CONCEPT_STEPS, stepOptions, chooseOption, unchooseOption, linkedFilesOf, LINKED_TYPES, StepOption,
 } from '../pipeline/conceptArt';
 import { fullPath } from '../linkedFiles';
 import * as path from 'path';
@@ -45,6 +45,8 @@ export class ConceptArtPanel {
 
   private document: vscode.TextDocument | undefined;
   private running = false;
+  /** The latest change to the document; a run waits for it, see run(). */
+  private lastChange: Promise<unknown> = Promise.resolve();
   /** The text of each linked Prompt file, by its stored path (read when the state is sent). */
   private promptTexts = new Map<string, string>();
   /** Folders outside the document's folder that hold linked images, which the webview may show. */
@@ -206,6 +208,12 @@ export class ConceptArtPanel {
           // The index counts the options as the tab shows them, linked files included (stepOptions).
           await this.change(message.entityId, e => chooseOption(e, message.step, message.index, this.promptTexts, message.imageSize));
           break;
+        case 'unchoose':
+          await this.change(message.entityId, e => unchooseOption(e, message.step, message.index, this.promptTexts));
+          break;
+        case 'editDescription':
+          await this.change(message.entityId, e => { e.description = message.value.trim(); });
+          break;
         case 'setCrop':
           await this.change(message.entityId, e => setCrop(ensureState(e), message.crop));
           break;
@@ -224,12 +232,16 @@ export class ConceptArtPanel {
   /** Changes one entity in the document and saves it. */
   private async change(entityId: string, fn: (entity: Entity) => void): Promise<DesignDocument> {
     if (!this.document) { throw new Error('No design document is open.'); }
-    return changeDesign(this.document, d => fn(findEntity(d, entityId)), { save: true });
+    const change = changeDesign(this.document, d => fn(findEntity(d, entityId)), { save: true });
+    this.lastChange = change.catch(() => undefined);   // errors are reported by whoever asked for the change
+    return change;
   }
 
   /** Runs one generation step for the selected entities, in bulk. */
   private async run(step: ConceptStepId, entityIds: string[], count: number): Promise<void> {
     if (!this.document) { throw new Error('No design document is open.'); }
+    // Pressing Run right after typing a description saves it and starts the run at the same moment.
+    await this.lastChange;
     if (this.running) { this.status('info', 'A step is already running. Wait for it to finish or cancel it.'); return; }
 
     const read = readDesign(this.document);

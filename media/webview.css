@@ -101,6 +101,13 @@ td.entity-cell { min-width: 140px; }
 .thumb { position: relative; width: 96px; height: 128px; border: 2px solid transparent; border-radius: 2px; cursor: pointer; overflow: hidden; background: var(--vscode-editorWidget-background); }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .thumb.chosen { border-color: var(--vscode-focusBorder); }
+button.thumb { display: block; padding: 0; cursor: zoom-in; }
+.thumb-option { display: flex; flex-direction: column; align-items: center; }
+/* An entity's description in the Concept art tab: looks like text, but a click edits it. */
+button.description { display: block; width: 100%; padding: 2px 4px; margin: 2px 0 0 -4px; text-align: left; border: 1px solid transparent; background: none; color: var(--vscode-descriptionForeground); cursor: text; }
+button.description:hover { border-color: var(--vscode-panel-border); background: none; }
+button.description.empty { font-style: italic; color: var(--vscode-textLink-foreground); }
+.large-image img { display: block; max-width: 85vw; max-height: 75vh; }
 .crop-preview { display: block; border: 1px solid var(--vscode-panel-border); }
 .waiting { color: var(--vscode-descriptionForeground); font-style: italic; }
 

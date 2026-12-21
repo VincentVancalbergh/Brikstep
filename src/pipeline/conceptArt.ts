@@ -149,6 +149,23 @@ export function chooseOption(entity: Entity, step: GeneratedStep, index: number,
   }
 }
 
+/**
+ * Undoes choosing option `index` of stepOptions, so nothing is chosen in this step. A linked file
+ * is only stored because it was chosen, so it leaves the results (it stays an option through the
+ * Files list). The crop goes with the concept image it was drawn on.
+ */
+export function unchooseOption(entity: Entity, step: GeneratedStep, index: number, promptTexts?: Map<string, string>): void {
+  const option = stepOptions(entity, step, promptTexts)[index];
+  if (!option?.chosen || !entity.conceptArt) { return; }
+  const state = entity.conceptArt;
+  if (option.linked) {
+    state[step] = state[step].filter(c => c.value !== option.value);
+  } else {
+    state[step].forEach(c => { c.chosen = false; });
+  }
+  if (step === 'conceptImages') { delete state.crop; }
+}
+
 function same(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

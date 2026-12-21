@@ -270,6 +270,9 @@ export type ConceptFromWebview =
   | { type: 'run'; step: ConceptStepId; entityIds: string[]; count: number }
   /** imageSize: the chosen image's size in pixels, so a linked Cropped Concept can be used whole. */
   | { type: 'choose'; entityId: string; step: ConceptStepId; index: number; imageSize?: { width: number; height: number } }
+  /** Undo choosing an option, so nothing is chosen in the step. */
+  | { type: 'unchoose'; entityId: string; step: ConceptStepId; index: number }
+  | { type: 'editDescription'; entityId: string; value: string }
   | { type: 'setCrop'; entityId: string; crop: CropArea }
   | { type: 'editPrompt'; entityId: string; index: number; value: string }
   | { type: 'openGameDesign' };
