@@ -2,7 +2,7 @@
 
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { SearchItem, findInTree } from '../shared/treeFilter';
+import { SearchItem, findInTree, treeRows, wantedInside } from '../shared/treeFilter';
 
 const item = (id: string, text: string, parentId?: string): SearchItem => ({ id, name: id, text, parentId });
 const items = [
@@ -23,6 +23,17 @@ describe('findInTree', () => {
     assert.deepEqual(find('undead'), ['undead']);
     assert.deepEqual(find('undead', true), ['undead', 'ghoul', 'claw']);
     assert.deepEqual(find('claw', true), ['claw'], 'not the items around it');
+  });
+
+  it('gives tree lines for the shown items, naming what is hidden around them', () => {
+    const rows = (ids: string[]) => treeRows(items, new Set(ids)).map(r => [r.item.id, r.depth, r.hiddenAround.join('/')]);
+    assert.deepEqual(rows(['undead', 'ghoul', 'claw', 'wolf']), [['undead', 0, ''], ['ghoul', 1, ''], ['claw', 2, ''], ['wolf', 0, '']]);
+    assert.deepEqual(rows(['claw']), [['claw', 0, 'undead/ghoul']]);
+    assert.deepEqual(rows(['undead', 'claw']), [['undead', 0, ''], ['claw', 1, 'ghoul']]);
+  });
+
+  it('knows which wanted items are inside each item, at any depth', () => {
+    assert.deepEqual([...wantedInside(items, new Set(['claw', 'ghoul', 'wolf']))], [['undead', ['ghoul', 'claw']], ['ghoul', ['claw']]]);
   });
 
   it('survives a loop of parents', () => {

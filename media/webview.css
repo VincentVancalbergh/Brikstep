@@ -104,6 +104,12 @@ td.entity-cell { min-width: 140px; }
 .crop-preview { display: block; border: 1px solid var(--vscode-panel-border); }
 .waiting { color: var(--vscode-descriptionForeground); font-style: italic; }
 
+/* 3D Entities: the names form a tree, with a vertical guide line for each level around an entity. */
+.tree-row { display: flex; align-items: stretch; }
+.tree-guide { flex: none; width: 18px; margin: -8px 0; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--vscode-panel-border)); }
+.tree-place { min-width: 0; }
+.group-row { background: var(--vscode-sideBarSectionHeader-background, transparent); }
+
 /* 3D Entities: a model's preview is a strip of four views, so it is wide and low. */
 .thumb.still { cursor: default; }
 .model-option { max-width: 100%; }

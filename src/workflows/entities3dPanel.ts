@@ -12,6 +12,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { DesignDocument, Entity, isMeshType, meshParts } from '../model/designDocument';
+import { depthFirst } from '../model/tree';
 import type { Entities3dFromWebview, Entities3dToWebview, ModelEntityView } from '../shared/messages';
 import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
@@ -127,7 +128,7 @@ export class Entities3dPanel {
       type: 'state',
       documentName: vscode.workspace.asRelativePath(this.document.uri),
       entities: await Promise.all(entities.map(e => this.entityView(design, e))),
-      tree: design.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId,
+      tree: depthFirst(design.entities).map(e => ({ id: e.id, name: e.name, parentId: e.parentId, type: e.visualType,
         text: [e.name, e.id, e.visualType ?? '', e.description].join('\n') })),
       useConcept: this.useConcept,
       running: this.running,
