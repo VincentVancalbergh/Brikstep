@@ -54,7 +54,7 @@ export function checkFile(path: string, read: (p: string) => string = p => readF
       const lineOf = (heading: string) => text.split(/\r?\n/).findIndex(l => l.replace(/^#+\s*/, '').trim() === heading) + 1;
       return { ok: false, lines: typos.map(t => `${path}:${lineOf(t.heading)}: "## ${t.heading}" is not a Brikstep section, so its text would be kept apart at the end of the document. Did you mean "## ${t.match}"?`) };
     }
-    return { ok: true, lines: [`OK: ${path} ("${doc.name || 'no name yet'}", ${doc.levels.length} levels, ${doc.entities.length} entities${doc.extraSections?.length ? `, ${doc.extraSections.length} extra sections` : ''}).`] };
+    return { ok: true, lines: [`OK: ${path} ("${doc.name || 'no name yet'}", ${doc.levels.length} levels, ${doc.entities.length} entities, ${doc.events.length} events, ${doc.quests.filter(q => q.parentId).length} quests${doc.extraSections?.length ? `, ${doc.extraSections.length} extra sections` : ''}).`] };
   } catch (error) {
     const line = error instanceof GddParseError && error.line ? `:${error.line}` : '';
     return { ok: false, lines: [`${path}${line}: ${(error as Error).message}`] };

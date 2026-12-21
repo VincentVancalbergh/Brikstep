@@ -1,7 +1,7 @@
 /**
- * Helpers for the two trees of the design document: levels and entities.
+ * Helpers for the trees of the design document: UI, levels, entities, events and questchains.
  *
- * Both are stored the same way: a flat list in which every item has an `id` and, unless it is at
+ * All are stored the same way: a flat list in which every item has an `id` and, unless it is at
  * the top, the `parentId` of the item it sits under. The order of the list is the order on screen:
  * children of the same parent appear in the order they have in the list. Keeping it flat means a
  * tree can be any depth, and the Markdown file needs no nested headings.
@@ -180,5 +180,5 @@ export function renameId(items: TreeItem[], id: string, newId: string): void {
 
 /** True for the IDs Brikstep gives new items before they have a real name, such as "new-part-18" or "level-4". */
 export function isPlaceholderId(id: string): boolean {
-  return /^(new-(part|area|entity|level|item)|level|ui-element|unnamed|item)(-\d+)?$/.test(id);
+  return /^(new-(part|area|entity|level|item|event|quest)|level|ui-element|event|questchain|unnamed|item)(-\d+)?$/.test(id);
 }

@@ -16,7 +16,7 @@
  */
 
 import {
-  DesignDocument, Level, UiElement, Entity, Choice, ConceptArtState, CropArea, LinkedFile,
+  DesignDocument, Level, UiElement, GameEvent, Quest, Entity, Choice, ConceptArtState, CropArea, LinkedFile,
   createEmptyDesign, uiFromLists, VISUAL_TYPES, VisualType,
 } from '../model/designDocument';
 import { uniqueId, wouldLoop } from '../model/tree';
@@ -38,16 +38,22 @@ const ENTITY_HEADINGS = {
 };
 
 /**
- * Levels and UI elements are written the same way: a "### " heading with ID, Parent and a few
+ * Levels, UI elements, events and quests are written the same way: a "### " heading with ID, Parent and a few
  * more properties, then optional sub-headings, each only written when it has content.
  */
 interface PlaceKind<T> {
-  /** For error messages: "level" or "UI element". */
+  /** For error messages: "level", "UI element", "event" or "quest". */
   label: string;
   /** The properties besides ID and Parent, with the field each one is stored in. */
   properties: { name: string; field: keyof T }[];
   /** The optional sub-headings, with the field and what they hold. */
   sections: { heading: string; field: keyof T; kind: 'text' | 'list' | 'pairs' | 'files' }[];
+  /**
+   * How deeper headings that are not in `sections` are read. By default they are items inside this
+   * one (the way older files nested areas). 'never': an error. 'one level': items at the top are
+   * only groups with a name, holding the real items, which hold no others (questchains and quests).
+   */
+  nesting?: 'never' | 'one level';
 }
 
 const LEVEL_FORMAT: PlaceKind<Level> = {
@@ -69,6 +75,28 @@ const UI_FORMAT: PlaceKind<UiElement> = {
     { heading: 'Properties', field: 'properties', kind: 'pairs' },
     { heading: 'Files', field: 'files', kind: 'files' },
   ],
+};
+
+const EVENT_FORMAT: PlaceKind<GameEvent> = {
+  label: 'event',
+  properties: [{ name: 'Trigger', field: 'trigger' }],
+  sections: [],
+  nesting: 'never',
+};
+
+/** Questchains and quests; a questchain has only its ID, a quest names its questchain as Parent. */
+const QUEST_FORMAT: PlaceKind<Quest> = {
+  label: 'quest',
+  properties: [{ name: 'Available on', field: 'availableOn' }, { name: 'Presented by', field: 'presentedBy' }, { name: 'Ends on', field: 'endsOn' }],
+  sections: [
+    { heading: 'Start text', field: 'startText', kind: 'text' },
+    { heading: 'Progression text', field: 'progressionText', kind: 'text' },
+    { heading: 'Objectives', field: 'objectives', kind: 'list' },
+    { heading: 'Completion text', field: 'completionText', kind: 'text' },
+    { heading: 'Event effects', field: 'eventEffects', kind: 'list' },
+    { heading: 'Rewards', field: 'rewards', kind: 'pairs' },
+  ],
+  nesting: 'one level',
 };
 
 /** Sub-headings of an entity's concept art section. */
@@ -107,6 +135,12 @@ export function serializeGdd(doc: DesignDocument): string {
     if (section.tree === 'entities') {
       doc.entities.forEach(entity => writeEntity(out, entity));
     }
+    if (section.tree === 'events') {
+      doc.events.forEach(event => writePlace(out, event, EVENT_FORMAT));
+    }
+    if (section.tree === 'quests') {
+      doc.quests.forEach(quest => writePlace(out, quest, QUEST_FORMAT));
+    }
   }
 
   for (const extra of doc.extraSections ?? []) {
@@ -129,6 +163,20 @@ export function serializeLevel(level: Level): string {
 export function serializeUiElement(element: UiElement): string {
   const out: string[] = [];
   writePlace(out, element, UI_FORMAT);
+  return trimBlock(out);
+}
+
+/** One event as its own block of Markdown, used by merge proposals. */
+export function serializeEvent(event: GameEvent): string {
+  const out: string[] = [];
+  writePlace(out, event, EVENT_FORMAT);
+  return trimBlock(out);
+}
+
+/** One questchain (without its quests) or quest as its own block of Markdown, used by merge proposals. */
+export function serializeQuest(quest: Quest): string {
+  const out: string[] = [];
+  writePlace(out, quest, QUEST_FORMAT);
   return trimBlock(out);
 }
 
@@ -160,6 +208,18 @@ export function parseUiBlock(text: string): UiElement {
   return elements[0];
 }
 
+/** Reads a block written by serializeEvent. Throws GddParseError when it is not one event. */
+export function parseEventBlock(text: string): GameEvent {
+  return readPlaces(blockNodes(text, 'event'), EVENT_FORMAT, false)[0];
+}
+
+/** Reads a block written by serializeQuest. Throws GddParseError when it is not one questchain or quest. */
+export function parseQuestBlock(text: string): Quest {
+  const quests = readPlaces(blockNodes(text, 'quest'), QUEST_FORMAT, false);
+  if (quests.length !== 1) { throw new GddParseError('Only one quest can be written here; put other quests in their own sections.'); }
+  return quests[0];
+}
+
 /** Reads a block written by serializeEntity (or edited by hand). Throws GddParseError when it is not one entity. */
 export function parseEntityBlock(text: string): Entity {
   return readEntity(blockNodes(text, 'entity')[0]);
@@ -188,7 +248,7 @@ function writeFieldBody(out: string[], value: string | string[]): void {
   }
 }
 
-/** Writes one level or UI element: its heading, its properties and its sub-sections that have content. */
+/** Writes one level, UI element, event or quest: its heading, its properties and its sub-sections that have content. */
 function writePlace<T extends { id: string; name: string; parentId?: string }>(out: string[], item: T, format: PlaceKind<T>): void {
   out.push(`### ${oneLine(item.name)}`, '');
   out.push(property('ID', item.id));
@@ -387,6 +447,12 @@ export function parseGdd(text: string): DesignDocument {
       expectNoText(node, 'under "Entities"');
       doc.entities = node.children.map(readEntity);
       checkTree(doc.entities, node.children.map(n => n.line), 'entity');
+    } else if (section.tree === 'events') {
+      expectNoText(node, 'under "Events"');
+      doc.events = readPlaces(node.children, EVENT_FORMAT);
+    } else if (section.tree === 'quests') {
+      expectNoText(node, 'under "Questchains"');
+      doc.quests = readPlaces(node.children, QUEST_FORMAT);
     }
   }
   if (extras.length > 0) { doc.extraSections = extras; }
@@ -469,7 +535,7 @@ function readProperties(node: Node, allowed: string[]): Map<string, string> {
 }
 
 /**
- * Reads levels or UI elements. Each "### " heading is one item, with ID and Parent properties like
+ * Reads levels, UI elements, events or quests. Each "### " heading is one item, with ID and Parent properties like
  * entities.
  *
  * Older files nested areas as deeper headings ("#### area" under "### level"). Those are still
@@ -484,6 +550,8 @@ function readPlaces<T extends { id: string; name: string; parentId?: string }>(n
     const item = { id: props.get('ID') || uniqueId(items, slug(node.title)), name: node.title } as T;
     const parent = props.get('Parent') || parentId;
     if (parent) { item.parentId = parent; }
+    const isGroup = format.nesting === 'one level' && !parent;
+    if (isGroup) { expectOnlyName(node, format); }
     for (const p of format.properties) {
       if (props.get(p.name)) { (item as any)[p.field] = props.get(p.name); }
     }
@@ -491,7 +559,11 @@ function readPlaces<T extends { id: string; name: string; parentId?: string }>(n
     lines.push(node.line);
     for (const child of node.children) {
       const sub = format.sections.find(x => same(x.heading, child.title));
-      if (!sub) { read(child, item.id); continue; }   // an item written the old, nested way
+      if (!sub) {
+        if (format.nesting && !isGroup) { throw new GddParseError(`Unknown heading "${child.title}" under the ${format.label} "${node.title}"`, child.line); }
+        read(child, item.id);   // an item written the old, nested way
+        continue;
+      }
       expectNoChildren(child);
       const value = sub.kind === 'text' ? readText(child) : sub.kind === 'list' ? readList(child)
         : sub.kind === 'files' ? readFiles(child) : readMechanics(child);
@@ -500,8 +572,29 @@ function readPlaces<T extends { id: string; name: string; parentId?: string }>(n
     }
   };
   nodes.forEach(node => read(node, undefined));
-  if (check) { checkTree(items, lines, format.label); }
+  if (check) {
+    checkTree(items, lines, format.label);
+    if (format.nesting === 'one level') {
+      items.forEach((item, i) => {
+        if (items.find(p => p.id === item.parentId)?.parentId) {
+          throw new GddParseError(`The Parent of the ${format.label} "${item.name}" is another ${format.label}; it must be a ${format.label}chain`, lines[i]);
+        }
+      });
+    }
+  }
   return items;
+}
+
+/** Throws when a questchain has content that belongs to a quest: most likely the quest's Parent was forgotten. */
+function expectOnlyName<T>(node: Node, format: PlaceKind<T>): void {
+  const problem = (what: string, line: number) => new GddParseError(
+    `"${node.title}" has no Parent, so it is a questchain and cannot have ${what}. Give it the ID of its questchain as Parent to make it a quest`, line);
+  for (const l of node.body) {
+    const name = /^\s*[-*+]\s+\*\*(.+?):\*\*/.exec(l.text)?.[1];
+    if (name && format.properties.some(p => same(p.name, name))) { throw problem(`the property "${name}"`, l.line); }
+  }
+  const child = node.children.find(c => format.sections.some(s => same(s.heading, c.title)));
+  if (child) { throw problem(`the heading "${child.title}"`, child.line); }
 }
 
 /**

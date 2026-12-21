@@ -10,8 +10,8 @@
  */
 
 import * as vscode from 'vscode';
-import { treeItems, changeId, idFollowsName, addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, VISUAL_TYPES, Entity } from '../model/designDocument';
-import { moveItem, uniqueId } from '../model/tree';
+import { treeItems, changeId, idFollowsName, addUiElement, updateUiElement, removeUiElement, addLevel, updateLevel, removeLevel, updateEntity, removeEntity, addEntity, addEvent, updateEvent, removeEvent, addQuest, updateQuest, removeQuest, moveInTree, VISUAL_TYPES, Entity } from '../model/designDocument';
+import { uniqueId } from '../model/tree';
 import { createPreset, presetNames } from '../model/presets';
 import { isSimpleFieldKey, setField, SIMPLE_FIELDS } from '../model/fields';
 import { slug } from '../gdd/markdown';
@@ -194,8 +194,30 @@ export class GameDesignEditorProvider implements vscode.CustomTextEditorProvider
         break;
       }
       case 'moveTreeItem':
-        await change(d => moveItem(message.tree === 'ui' ? d.ui : message.tree === 'levels' ? d.levels : d.entities, message.id, message.targetId, message.position));
+        await change(d => moveInTree(d, message.tree, message.id, message.targetId, message.position));
         break;
+      case 'addEvent':
+        await change(d => { addEvent(d, message.name.trim() || (message.parentId ? 'New event' : `Event ${d.events.length + 1}`), message.parentId); });
+        break;
+      case 'updateEvent':
+        await change(d => { updateEvent(d, message.id, message.changes); if (message.changes.name !== undefined) { idFollowsName(d, 'events', message.id); } });
+        break;
+      case 'removeEvent': {
+        const answer = await vscode.window.showWarningMessage('Remove this event? The events inside it move up one step, and quests that use it will say it is missing. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
+        if (answer === 'Remove') { await change(d => removeEvent(d, message.id)); }
+        break;
+      }
+      case 'addQuest':
+        await change(d => { addQuest(d, message.name.trim() || (message.parentId ? 'New quest' : `Questchain ${d.quests.filter(q => !q.parentId).length + 1}`), message.parentId); });
+        break;
+      case 'updateQuest':
+        await change(d => { updateQuest(d, message.id, message.changes); if (message.changes.name !== undefined) { idFollowsName(d, 'quests', message.id); } });
+        break;
+      case 'removeQuest': {
+        const answer = await vscode.window.showWarningMessage('Remove this item? Removing a questchain also removes its quests. You can undo it with Ctrl+Z.', { modal: true }, 'Remove');
+        if (answer === 'Remove') { await change(d => removeQuest(d, message.id)); }
+        break;
+      }
       case 'addEntity':
         await change(d => {
           const name = message.name.trim() || 'New entity';

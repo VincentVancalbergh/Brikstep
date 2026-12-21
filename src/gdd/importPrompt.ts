@@ -4,7 +4,7 @@
  * without VS Code.
  */
 
-import { createEmptyDesign, DesignDocument, slug } from '../model/designDocument';
+import { changeId, createEmptyDesign, DesignDocument, removeEvent, removeQuest, slug } from '../model/designDocument';
 import { removeItem, renameId, uniqueId } from '../model/tree';
 import { parseGdd, serializeGdd } from './markdown';
 import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
@@ -90,14 +90,14 @@ function withImportNotes(lines: string[], moved: { text: string; from: string }[
   return [...lines, '', `## ${IMPORT_NOTES_HEADING}`, '', ...kept].join('\n');
 }
 
-/** Removes what the model copied from the template: placeholders and the example UI elements, level, area and entity. */
+/** Removes what the model copied from the template: placeholders and the example items of each tree. */
 function clean(design: DesignDocument): DesignDocument {
   if (design.name === TEMPLATE_NAME || isPlaceholder(design.name)) { design.name = ''; }
   for (const field of SIMPLE_FIELDS) {
     const value = getField(design, field.key);
     setField(design, field.key, Array.isArray(value) ? value.filter(v => !isPlaceholder(v)) : isPlaceholder(value) ? '' : value);
   }
-  const real = (name: string) => !/^example (level|area|entity|menu|button)$/i.test(name.trim()) && !isPlaceholder(name);
+  const real = (name: string) => !/^example (level|area|entity|menu|button|event|questchain|quest)$/i.test(name.trim()) && !isPlaceholder(name);
   for (const element of design.ui.filter(u => !real(u.name))) { removeItem(design.ui, element.id); }
   for (const element of design.ui) {
     if (element.kind !== undefined && isPlaceholder(element.kind)) { delete element.kind; }
@@ -128,10 +128,27 @@ function clean(design: DesignDocument): DesignDocument {
     }
   }
 
+  for (const event of design.events.filter(e => !real(e.name))) { removeEvent(design, event.id); }
+  for (const event of design.events) {
+    if (event.trigger !== undefined && isPlaceholder(event.trigger)) { delete event.trigger; }
+  }
+  for (const quest of design.quests.filter(q => q.parentId && !real(q.name))) { removeQuest(design, quest.id); }
+  for (const chain of design.quests.filter(q => !q.parentId && !real(q.name))) {
+    // Real quests put under the example questchain are kept, and so is the questchain that holds them.
+    if (design.quests.some(q => q.parentId === chain.id)) { chain.name = 'Unnamed questchain'; } else { removeQuest(design, chain.id); }
+  }
+
   // IDs the model wrote as long as a sentence become their first few words ("health-bar-the-...").
   for (const items of [design.ui, design.levels, design.entities] as { id: string; name: string; parentId?: string }[][]) {
     for (const item of [...items]) {
       if (item.id.length > 40) { renameId(items, item.id, uniqueId(items.filter(i => i !== item), slug(item.id))); }
+    }
+  }
+
+  for (const tree of ['events', 'quests'] as const) {
+    for (const item of [...design[tree]]) {
+      // changeId also makes the quests follow an event's new ID.
+      if (item.id.length > 40) { changeId(design, tree, item.id, uniqueId(design[tree].filter(i => i !== item), slug(item.id))); }
     }
   }
 
@@ -149,13 +166,15 @@ export function buildImportPrompt(source: string, file: string, index: number, c
     'Convert the game design notes below into a design document in EXACTLY the Markdown format of the template.',
     'Rules:',
     '- Use the same headings, in the same order, spelled exactly the same. Keep every "## " section, even if it stays empty.',
-    '- Replace every <placeholder> with what the notes say. Leave a section empty when the notes say nothing about it. Never invent content, and do not copy the template\'s example menu, button, level, area and entity.',
+    '- Replace every <placeholder> with what the notes say. Leave a section empty when the notes say nothing about it. Never invent content, and do not copy the template\'s example menu, button, level, area, entity, event, questchain and quest.',
     count > 1
       ? `- These notes are part ${index} of ${count} of the file "${file}"; the other parts are converted separately, so most sections will stay empty.`
       : `- These notes come from the file "${file}"; other files may be converted separately, so leaving sections empty is normal.`,
     '- Lists are "- item" bullets. Each entity is a "### " heading under "## Entities", followed by "- **ID:** short-id", optionally "- **Parent:** parent-id", and its "#### " sub-headings.',
     '- Levels, and the places inside them (areas, regions, rooms...), are all "### " headings under "## Levels", each with "- **ID:** short-id". A place inside another one gets "- **Parent:** parent-id". Optional properties: "- **Kind:** ..." (such as City or Room) and "- **Music:** ...". Optional sub-headings: "#### Description" and "#### Properties" ("- name: value" bullets). Only add places the notes name.',
     '- The UI works the same way: every menu, screen, HUD part, button or panel is a "### " heading under "## UI" with "- **ID:** short-id", optionally "- **Parent:** parent-id" (a button inside its menu) and "- **Kind:** ..." (such as Menu, HUD element or Button). Optional sub-headings: "#### Description", "#### Visual hints" ("- item" bullets) and "#### Properties" ("- name: value" bullets). Only add UI the notes name.',
+    '- Events are things that happen in the game: "### " headings under "## Events", each with "- **ID:** short-id" and "- **Trigger:** ..." (such as "Entity dies: Wolf king" or "Area discovered: Old mine"). Only add events the notes name or that a quest in the notes needs.',
+    '- Under "## Questchains", a questchain is a "### " heading with only "- **ID:** short-id". Each of its quests is also a "### " heading, after it, with "- **ID:** short-id" and always "- **Parent:** questchain-id". Optional properties of a quest: "- **Available on:** event-id", "- **Presented by:** ..." and "- **Ends on:** event-id". Optional sub-headings: "#### Start text", "#### Progression text", "#### Objectives" ("- item" bullets), "#### Completion text", "#### Event effects" ("- event-id: what happens" bullets) and "#### Rewards" ("- name: value" bullets). A quest that is not in a chain gets a questchain of its own.',
     '- "#### Mechanics" and "#### Properties" hold only "- name: value" bullets. Write everything else about how an entity or place works (rules, phases, tables) in its "#### Description".',
     '- If the notes do not name the game, keep the title line as "# Game name from the notes".',
     '- Information that fits no heading goes into a final "## Notes" section.',
@@ -192,6 +211,12 @@ function template(): string {
     id: 'example-entity', name: 'Example entity', description: 'What the entity is and does.',
     visualHints: ['How it looks'], animations: ['walk'], soundEffects: ['footsteps'], mechanics: { HP: 10 },
   }];
+  design.events = [{ id: 'example-event', name: 'Example event', trigger: 'Entity dies: Example entity' }];
+  design.quests = [
+    { id: 'example-questchain', name: 'Example questchain' },
+    { id: 'example-quest', name: 'Example quest', parentId: 'example-questchain', presentedBy: 'Popped up', endsOn: 'example-event',
+      startText: 'What the player reads at the start.', objectives: ['What to do'], eventEffects: ['example-event: play a sound'], rewards: { XP: 10 } },
+  ];
   return serializeGdd(design);
 }
 

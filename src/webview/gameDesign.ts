@@ -7,15 +7,15 @@
  *     The form then only updates values; a field the user is typing in is left alone.
  *   - When the user edits a field, the change is sent to the extension, which writes it into the
  *     Markdown file. The file stays the single source of truth.
- *   - The UI, level and entity trees work the same way (src/webview/treeView.ts); each has a detail card
+ *   - The UI, level, entity, event and questchain trees work the same way (src/webview/treeView.ts); each has a detail card
  *     on its right for the selected item, redrawn on each state except while the user types in it.
  */
 
 import { connect, h, setValue, debounce, linesToList, statusLine } from './common';
 import { GDD_SECTIONS, SimpleField, getField } from '../model/fields';
-import { VISUAL_TYPES, fileTypesFor } from '../model/designDocument';
+import { VISUAL_TYPES, EVENT_TRIGGERS, QUEST_PRESENTATIONS, fileTypesFor } from '../model/designDocument';
 import type { DesignDocument, LinkedFile } from '../model/designDocument';
-import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges, TreeName } from '../shared/messages';
+import type { GameDesignToWebview, GameDesignFromWebview, EntityChanges, LevelChanges, UiChanges, EventChanges, QuestChanges, TreeName, FileTreeName } from '../shared/messages';
 import { TreeView } from './treeView';
 import { FilesList } from './filesList';
 import { cleanId, idProblem } from '../model/tree';
@@ -102,6 +102,10 @@ const uiTree = new TreeView('ui', 'No UI elements yet.', message => send(message
 const uiEditor = h('div', { class: 'editor-box' });
 const levelTree = new TreeView('levels', 'No levels yet.', message => send(message), () => { if (design) { updateLevelEditor(design); } });
 const entityTree = new TreeView('entities', 'No entities yet.', message => send(message), () => { if (design) { updateEntityEditor(design); } });
+const eventTree = new TreeView('events', 'No events yet.', message => send(message), () => { if (design) { updateEventEditor(design); } });
+const questTree = new TreeView('quests', 'No questchains yet.', message => send(message), () => { if (design) { updateQuestEditor(design); } });
+const eventEditor = h('div', { class: 'editor-box' });
+const questEditor = h('div', { class: 'editor-box' });
 const levelEditor = h('div', { class: 'editor-box' });
 const entityEditor = h('div', { class: 'editor-box' });
 /**
@@ -156,6 +160,18 @@ for (const section of GDD_SECTIONS) {
     add(h('div', { class: 'split' },
       h('div', {}, entityTree.el, addRow('New entity name', name => { entityTree.expectNewItem(); send({ type: 'addEntity', name }); })),
       entityEditor));
+  }
+  if (section.tree === 'events') {
+    add(h('div', { class: 'hint', text: 'Things that happen in the game: an entity dies, an item is obtained, an area is discovered. Quests start, end and play effects on them. Put events inside another one to group them.' }));
+    add(h('div', { class: 'split' },
+      h('div', {}, eventTree.el, addRow('New event name', name => { eventTree.expectNewItem(); send({ type: 'addEvent', name }); })),
+      eventEditor));
+  }
+  if (section.tree === 'quests') {
+    add(h('div', { class: 'hint', text: 'Each questchain holds its quests, in the order the player gets them. Add a questchain here, then add quests with the button in its card. Drag quests to reorder them or to move them to another questchain.' }));
+    add(h('div', { class: 'split' },
+      h('div', {}, questTree.el, addRow('New questchain name', name => { questTree.expectNewItem(); send({ type: 'addQuest', name }); })),
+      questEditor));
   }
 }
 
@@ -226,6 +242,12 @@ function applyState(doc: DesignDocument, presets: string[]): void {
   updateEntityEditor(doc);
   if (levelTree.takeJustAdded()) { focusName(levelName); }
   if (entityTree.takeJustAdded()) { focusName(entityName); }
+  eventTree.render(doc.events.map(e => ({ id: e.id, name: e.name, parentId: e.parentId, note: e.trigger })));
+  updateEventEditor(doc);
+  if (eventTree.takeJustAdded()) { focusName(eventName); }
+  questTree.render(doc.quests.map(q => ({ id: q.id, name: q.name, parentId: q.parentId, note: q.parentId ? undefined : 'questchain' })));
+  updateQuestEditor(doc);
+  if (questTree.takeJustAdded()) { focusName(questName); }
 }
 
 /**
@@ -287,7 +309,7 @@ function focusName(input: HTMLInputElement): void {
 }
 
 /** The Files list of a detail card, for the item selected in `view`. */
-function filesFor(tree: TreeName, view: TreeView, save: (id: string, files: LinkedFile[]) => void): FilesList {
+function filesFor(tree: FileTreeName, view: TreeView, save: (id: string, files: LinkedFile[]) => void): FilesList {
   return new FilesList(
     files => { if (view.selectedId) { save(view.selectedId, files); } },
     index => { if (view.selectedId) { send({ type: 'chooseFile', tree, id: view.selectedId, index }); } },
@@ -304,6 +326,11 @@ function updatePreviews(doc: DesignDocument): void {
       text = doc.levels.length === 0 ? 'empty' : `${doc.levels.length} level${doc.levels.length === 1 ? '' : 's'}: ${doc.levels.filter(l => !l.parentId).map(l => l.name).join(', ')}`;
     } else if (section.tree === 'entities') {
       text = doc.entities.length === 0 ? 'empty' : `${doc.entities.length} entit${doc.entities.length === 1 ? 'y' : 'ies'}: ${doc.entities.map(e => e.name).join(', ')}`;
+    } else if (section.tree === 'events') {
+      text = doc.events.length === 0 ? 'empty' : `${doc.events.length} event${doc.events.length === 1 ? '' : 's'}: ${doc.events.map(e => e.name).join(', ')}`;
+    } else if (section.tree === 'quests') {
+      const chains = doc.quests.filter(q => !q.parentId);
+      text = chains.length === 0 ? 'empty' : chains.map(c => `${c.name} (${doc.quests.filter(q => q.parentId === c.id).length})`).join(', ');
     } else {
       const fields = [...(section.field ? [section.field] : []), ...(section.subfields ?? [])];
       const values = fields.map(f => getField(doc, f.key)).map(v => (Array.isArray(v) ? v.join(', ') : v).trim()).filter(Boolean);
@@ -560,4 +587,149 @@ function updateEntityEditor(doc: DesignDocument): void {
   ].filter(Boolean).join(' · ');
   entityFiles.update(entity.files ?? [], fileTypesFor('entities', entity.visualType), missingFiles);
   entityMoves.replaceChildren(entityTree.moveButtons());
+}
+
+// ----- Event card -----
+
+const eventId = idField('events', eventTree, d => d.events);
+const eventName = h('input', { attrs: { type: 'text', 'aria-label': 'Event name' } });
+const eventTrigger = h('input', { attrs: { type: 'text', list: 'event-triggers', placeholder: 'For example Entity dies: Wolf king', 'aria-label': 'Trigger' } });
+const eventInfo = h('div', { class: 'hint' });
+const eventMoves = h('div');
+const eventFields = h('div', {},
+  h('label', { class: 'field', text: 'Name' }), eventName,
+  eventId.el,
+  h('label', { class: 'field', text: 'Trigger' }), eventTrigger,
+  h('datalist', { attrs: { id: 'event-triggers' } }, ...EVENT_TRIGGERS.map(t => h('option', { attrs: { value: t } }))),
+  h('div', { class: 'hint', text: 'What makes the event happen.' }),
+  eventInfo,
+  eventMoves,
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: '+ Add inside', title: 'Add an event inside this one, to group them',
+      on: { click: () => { if (eventTree.selectedId) { eventTree.expectNewItem(); send({ type: 'addEvent', name: '', parentId: eventTree.selectedId }); } } } }),
+    h('button', { class: 'secondary', text: 'Remove event', on: { click: () => { if (eventTree.selectedId) { send({ type: 'removeEvent', id: eventTree.selectedId }); } } } })),
+);
+const noEvent = h('div', { class: 'hint', text: 'Select an event in the tree to edit it.' });
+eventEditor.append(noEvent, eventFields);
+
+function eventChange(input: HTMLInputElement, changes: () => EventChanges): void {
+  onEdit(input, () => { if (eventTree.selectedId) { send({ type: 'updateEvent', id: eventTree.selectedId, changes: changes() }); } });
+}
+eventChange(eventName, () => ({ name: eventName.value }));
+eventChange(eventTrigger, () => ({ trigger: eventTrigger.value }));
+
+function updateEventEditor(doc: DesignDocument): void {
+  const event = doc.events.find(e => e.id === eventTree.selectedId);
+  noEvent.hidden = !!event;
+  eventFields.hidden = !event;
+  if (!event) { return; }
+  setValue(eventName, event.name);
+  eventId.update(event.id);
+  setValue(eventTrigger, event.trigger ?? '');
+  const effectOn = (effect: string) => effect.slice(0, Math.max(0, effect.indexOf(':'))).trim() === event.id;
+  const users = doc.quests.filter(q => q.availableOn === event.id || q.endsOn === event.id || q.eventEffects?.some(effectOn));
+  eventInfo.textContent = users.length > 0 ? `Used by: ${users.map(q => q.name).join(', ')}` : 'Not used by any quest yet.';
+  eventMoves.replaceChildren(eventTree.moveButtons());
+}
+
+// ----- Questchain and quest card -----
+
+const questId = idField('quests', questTree, d => d.quests);
+const questName = h('input', { attrs: { type: 'text', 'aria-label': 'Quest name' } });
+/** The events, offered as suggestions wherever a quest names one. */
+const eventOptions = h('datalist', { attrs: { id: 'quest-events' } });
+const questAvailableOn = h('input', { attrs: { type: 'text', list: 'quest-events', placeholder: 'The ID of an event', 'aria-label': 'Available on' } });
+const questAvailableHint = h('div', { class: 'hint' });
+const questPresentedBy = h('input', { attrs: { type: 'text', list: 'quest-presentations', placeholder: "For example Added to an entity's dialog: Old miner", 'aria-label': 'Presented by' } });
+const questStartText = h('textarea', { attrs: { rows: '3', 'aria-label': 'Start text' } });
+const questProgressionText = h('textarea', { attrs: { rows: '3', placeholder: 'What the player reads while the quest is not finished yet', 'aria-label': 'Progression text' } });
+const questObjectives = h('textarea', { attrs: { rows: '3', placeholder: 'One per line', 'aria-label': 'Objectives' } });
+const questCompletionText = h('textarea', { attrs: { rows: '3', 'aria-label': 'Completion text' } });
+const questEffects = h('textarea', { attrs: { rows: '3', placeholder: 'One per line, as event ID: what happens (for example wolf-king-dies: play the victory music)', 'aria-label': 'Event effects' } });
+const questEffectsHint = h('div', { class: 'hint' });
+const questEndsOn = h('input', { attrs: { type: 'text', list: 'quest-events', placeholder: 'The ID of an event', 'aria-label': 'Ends on' } });
+const questEndsHint = h('div', { class: 'hint' });
+const questRewards = h('textarea', { attrs: { rows: '3', placeholder: 'One per line, as name: value (for example XP: 100, Items: Wolf pelt, Currency: 50 gold)', 'aria-label': 'Rewards' } });
+const questInfo = h('div', { class: 'hint' });
+const questMoves = h('div');
+/** The fields only a quest has; hidden for a questchain. */
+const questOnly = h('div', {},
+  h('label', { class: 'field', text: 'Available on' }), questAvailableOn, eventOptions, questAvailableHint,
+  h('label', { class: 'field', text: 'Presented by' }), questPresentedBy,
+  h('datalist', { attrs: { id: 'quest-presentations' } }, ...QUEST_PRESENTATIONS.map(p => h('option', { attrs: { value: p } }))),
+  h('label', { class: 'field', text: 'Start text' }), questStartText,
+  h('label', { class: 'field', text: 'Progression text' }), questProgressionText,
+  h('label', { class: 'field', text: 'Objectives' }), questObjectives,
+  h('label', { class: 'field', text: 'Completion text' }), questCompletionText,
+  h('label', { class: 'field', text: 'Event effects' }), questEffects,
+  h('div', { class: 'hint', text: 'Animations, sounds, music, voice lines, cutscenes and so on that events set off during this quest.' }), questEffectsHint,
+  h('label', { class: 'field', text: 'Ends on' }), questEndsOn, questEndsHint,
+  h('div', { class: 'hint', text: 'To lead to the next quest, make that one available on the same event.' }),
+  h('label', { class: 'field', text: 'Rewards' }), questRewards,
+);
+const questFields = h('div', {},
+  h('label', { class: 'field', text: 'Name' }), questName,
+  questId.el,
+  questOnly,
+  questInfo,
+  questMoves,
+  h('div', { class: 'toolbar' },
+    h('button', { class: 'secondary', text: '+ Add quest', title: 'Add a quest at the end of this questchain',
+      on: { click: () => {
+        const selected = design?.quests.find(q => q.id === questTree.selectedId);
+        if (selected) { questTree.expectNewItem(); send({ type: 'addQuest', name: '', parentId: selected.parentId ?? selected.id }); }
+      } } }),
+    h('button', { class: 'secondary', text: 'Remove', title: 'Remove this quest, or this questchain with its quests',
+      on: { click: () => { if (questTree.selectedId) { send({ type: 'removeQuest', id: questTree.selectedId }); } } } })),
+);
+const noQuest = h('div', { class: 'hint', text: 'Select a questchain or quest in the tree to edit it.' });
+questEditor.append(noQuest, questFields);
+
+function questChange(input: HTMLInputElement | HTMLTextAreaElement, changes: () => QuestChanges): void {
+  onEdit(input, () => { if (questTree.selectedId) { send({ type: 'updateQuest', id: questTree.selectedId, changes: changes() }); } });
+}
+questChange(questName, () => ({ name: questName.value }));
+questChange(questAvailableOn, () => ({ availableOn: questAvailableOn.value }));
+questChange(questPresentedBy, () => ({ presentedBy: questPresentedBy.value }));
+questChange(questStartText, () => ({ startText: questStartText.value }));
+questChange(questProgressionText, () => ({ progressionText: questProgressionText.value }));
+questChange(questObjectives, () => ({ objectives: linesToList(questObjectives.value) }));
+questChange(questCompletionText, () => ({ completionText: questCompletionText.value }));
+questChange(questEffects, () => ({ eventEffects: linesToList(questEffects.value) }));
+questChange(questEndsOn, () => ({ endsOn: questEndsOn.value }));
+questChange(questRewards, () => ({ rewards: parsePairs(questRewards.value) }));
+
+/** What an event ID in a quest means, or that there is no such event. */
+function eventHint(doc: DesignDocument, id: string | undefined): string {
+  if (!id) { return ''; }
+  const event = doc.events.find(e => e.id === id);
+  return event ? `${event.name}${event.trigger ? ` (${event.trigger})` : ''}` : `There is no event with the ID "${id}" yet; add it under Events.`;
+}
+
+function updateQuestEditor(doc: DesignDocument): void {
+  const quest = doc.quests.find(q => q.id === questTree.selectedId);
+  noQuest.hidden = !!quest;
+  questFields.hidden = !quest;
+  if (!quest) { return; }
+  setValue(questName, quest.name);
+  questId.update(quest.id);
+  const chain = doc.quests.find(q => q.id === quest.parentId);
+  questOnly.hidden = !chain;
+  const inChain = doc.quests.filter(q => q.parentId === (chain ?? quest).id);
+  questInfo.textContent = chain ? `Quest ${inChain.indexOf(quest) + 1} of ${inChain.length} in ${chain.name}` : `Questchain with ${inChain.length} quest${inChain.length === 1 ? '' : 's'}`;
+  eventOptions.replaceChildren(...doc.events.map(e => h('option', { text: e.name, attrs: { value: e.id } })));
+  setValue(questAvailableOn, quest.availableOn ?? '');
+  questAvailableHint.textContent = eventHint(doc, quest.availableOn);
+  setValue(questPresentedBy, quest.presentedBy ?? '');
+  setValue(questStartText, quest.startText ?? '');
+  setValue(questProgressionText, quest.progressionText ?? '');
+  setValue(questObjectives, (quest.objectives ?? []).join('\n'));
+  setValue(questCompletionText, quest.completionText ?? '');
+  setValue(questEffects, (quest.eventEffects ?? []).join('\n'));
+  const unknown = (quest.eventEffects ?? []).map(e => e.split(':')[0].trim()).filter(id => !doc.events.some(e => e.id === id));
+  questEffectsHint.textContent = unknown.length > 0 ? `No event has the ID ${[...new Set(unknown)].map(id => `"${id}"`).join(', ')} yet.` : '';
+  setValue(questEndsOn, quest.endsOn ?? '');
+  questEndsHint.textContent = eventHint(doc, quest.endsOn);
+  setValue(questRewards, pairsToText(quest.rewards));
+  questMoves.replaceChildren(questTree.moveButtons());
 }

@@ -18,21 +18,21 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { DesignDocument, Entity, Level, UiElement, createEmptyDesign } from '../model/designDocument';
+import { DesignDocument, Entity, GameEvent, Level, Quest, UiElement, createEmptyDesign, removeQuest } from '../model/designDocument';
 import { SIMPLE_FIELDS, getField, setField, GDD_SECTIONS } from '../model/fields';
 import { depthFirst } from '../model/tree';
 import { alignIds, mergeDesign, normalize, same } from './merge';
-import { UNTITLED, parseEntityBlock, parseGdd, parseLevelBlock, parseUiBlock, serializeEntity, serializeGdd, serializeLevel, serializeUiElement } from './markdown';
+import { UNTITLED, parseEntityBlock, parseEventBlock, parseGdd, parseLevelBlock, parseQuestBlock, parseUiBlock, serializeEntity, serializeEvent, serializeGdd, serializeLevel, serializeQuest, serializeUiElement } from './markdown';
 import { GddParseError } from '../errors';
 
 /** The file name ending that makes VS Code open a proposal in the merge proposal editor. */
 export const PROPOSAL_SUFFIX = '.merge.json';
 
-export type SectionKind = 'name' | 'text' | 'list' | 'ui' | 'level' | 'entity' | 'extra';
+export type SectionKind = 'name' | 'text' | 'list' | 'ui' | 'level' | 'entity' | 'event' | 'quest' | 'extra';
 
 /** One part of the design, as current, imported and proposed text. */
 export interface ProposalSection {
-  /** Unique within the proposal: 'name', a field key such as 'pitch', 'ui:<id>', 'level:<id>', 'entity:<id>' or 'extra:<heading>'. */
+  /** Unique within the proposal: 'name', a field key such as 'pitch', 'ui:<id>', 'level:<id>', 'entity:<id>', 'event:<id>', 'quest:<id>' or 'extra:<heading>'. */
   key: string;
   kind: SectionKind;
   /** The heading of the design document it belongs to, such as "Pitch" or "Entities", to group the editor. */
@@ -88,6 +88,14 @@ function sectionValue(doc: DesignDocument, kind: SectionKind, key: string): stri
       const entity = doc.entities.find(e => `entity:${e.id}` === key);
       return entity ? serializeEntity(withoutArt(entity)) : '';
     }
+    case 'event': {
+      const event = doc.events.find(e => `event:${e.id}` === key);
+      return event ? serializeEvent(event) : '';
+    }
+    case 'quest': {
+      const quest = doc.quests.find(q => `quest:${q.id}` === key);
+      return quest ? serializeQuest(quest) : '';
+    }
     case 'extra': return (doc.extraSections ?? []).find(s => extraKey(s) === key)?.trim() ?? '';
   }
 }
@@ -131,6 +139,12 @@ export function createProposal(current: DesignDocument, imports: { source: strin
   }
   for (const entity of merged.entities) {
     parts.push({ key: `entity:${entity.id}`, kind: 'entity', group: 'Entities', label: `Entity: ${entity.name}` });
+  }
+  for (const event of merged.events) {
+    parts.push({ key: `event:${event.id}`, kind: 'event', group: 'Events', label: `Event: ${levelPath(merged.events, event)}` });
+  }
+  for (const quest of merged.quests) {
+    parts.push({ key: `quest:${quest.id}`, kind: 'quest', group: 'Questchains', label: `${quest.parentId ? 'Quest' : 'Questchain'}: ${levelPath(merged.quests, quest)}` });
   }
   for (const extra of merged.extraSections ?? []) {
     parts.push({ key: extraKey(extra), kind: 'extra', group: 'Other sections', label: extra.split('\n')[0].replace(/^#+\s*/, '') });
@@ -189,7 +203,39 @@ function sameValue(kind: SectionKind, imported: string, current: string): boolea
       return false;
     }
   }
-  return kind !== 'level' && kind !== 'ui' && kind !== 'entity' && normalize(current).includes(normalize(imported));
+  if ((kind === 'event' || kind === 'quest') && current) {
+    try {
+      const merged = mergeBlocks(kind, current, imported);
+      return merged.conflicts === 0 && same(merged.text, current);
+    } catch {
+      return false;
+    }
+  }
+  return kind !== 'level' && kind !== 'ui' && kind !== 'entity' && kind !== 'event' && kind !== 'quest' && normalize(current).includes(normalize(imported));
+}
+
+/**
+ * Merges what an import says about an event or quest into its proposed block, with the merge rules.
+ * The name, ID and parent stay as proposed; only the other fields are filled in and added to.
+ */
+function mergeBlocks(kind: 'event' | 'quest', proposed: string, imported: string): { text: string; conflicts: number } {
+  const target = createEmptyDesign();
+  const incoming = createEmptyDesign();
+  // The parent is not in these two small documents, so it is taken off while merging.
+  if (kind === 'event') {
+    const { parentId, ...event } = parseEventBlock(proposed);
+    const { parentId: _, ...other } = parseEventBlock(imported);
+    target.events = [event];
+    incoming.events = [{ ...other, id: event.id, name: event.name }];
+    const conflicts = mergeDesign(target, incoming).conflicts.length;
+    return { text: serializeEvent({ ...target.events[0], ...(parentId ? { parentId } : {}) }), conflicts };
+  }
+  const { parentId, ...quest } = parseQuestBlock(proposed);
+  const { parentId: _, ...other } = parseQuestBlock(imported);
+  target.quests = [quest];
+  incoming.quests = [{ ...other, id: quest.id, name: quest.name }];
+  const conflicts = mergeDesign(target, incoming).conflicts.length;
+  return { text: serializeQuest({ ...target.quests[0], ...(parentId ? { parentId } : {}) }), conflicts };
 }
 
 /** "Europe / France / Paris": a level (or UI element) with the names of the ones it is inside. */
@@ -282,6 +328,10 @@ export function addImported(section: ProposalSection, index: number): void {
       section.proposed = serializeUiElement(target.ui[0]);
       break;
     }
+    case 'event':
+    case 'quest':
+      section.proposed = mergeBlocks(section.kind, proposed, value).text;
+      break;
     case 'entity': {
       const target = blankDesign();
       target.entities = [parseEntityBlock(proposed)];
@@ -314,7 +364,8 @@ function blankDesign(): DesignDocument {
  *
  * Only sections whose proposed value differs from the recorded current value are written, so
  * changes made to the design document after the import are kept everywhere else. An empty
- * proposed UI element, level or entity removes it (its children move up).
+ * proposed UI element, level, entity, event or quest removes it (its children move up; the quests of
+ * a removed questchain are removed with it).
  * @throws GddParseError naming the section when a proposed value cannot be read.
  */
 export function applyProposal(doc: DesignDocument, proposal: MergeProposal): string[] {
@@ -331,6 +382,8 @@ export function applyProposal(doc: DesignDocument, proposal: MergeProposal): str
   doc.ui = depthFirst(doc.ui) as UiElement[];
   doc.levels = depthFirst(doc.levels) as Level[];
   doc.entities = depthFirst(doc.entities) as Entity[];
+  doc.events = depthFirst(doc.events) as GameEvent[];
+  doc.quests = depthFirst(doc.quests) as Quest[];
   // The result must be a valid design document (for example, every Parent must exist).
   try {
     parseGdd(serializeGdd(doc));
@@ -358,6 +411,18 @@ function applySection(doc: DesignDocument, section: ProposalSection): void {
     case 'level':
       replaceItem(doc.levels, section.key.slice('level:'.length), proposed ? parseLevelBlock(proposed) : undefined);
       break;
+    case 'event':
+      replaceItem(doc.events, section.key.slice('event:'.length), proposed ? parseEventBlock(proposed) : undefined);
+      break;
+    case 'quest': {
+      const id = section.key.slice('quest:'.length);
+      if (proposed) {
+        replaceItem(doc.quests, id, parseQuestBlock(proposed));
+      } else if (doc.quests.some(q => q.id === id)) {
+        removeQuest(doc, id);
+      }
+      break;
+    }
     case 'entity': {
       const id = section.key.slice('entity:'.length);
       const entity = proposed ? parseEntityBlock(proposed) : undefined;

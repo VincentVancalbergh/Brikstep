@@ -131,7 +131,7 @@ function sectionCard(proposal: MergeProposal, section: ProposalSection, applied:
   proposedBoxes.set(section.key, box);
   const state = usesCurrent ? 'keeps the current value'
     : section.imported.some(i => i.value.trim() === proposed) ? 'uses an imported value'
-    : !proposed ? (section.kind === 'level' || section.kind === 'ui' || section.kind === 'entity' ? 'removes it' : 'empties it')
+    : !proposed ? (['level', 'ui', 'entity', 'event', 'quest'].includes(section.kind) ? 'removes it' : 'empties it')
     : 'combined or edited';
   const result = h('div', { class: 'merge-column' },
     h('div', { class: 'merge-column-head' }, h('strong', { text: 'Proposed' }), h('span', { class: 'hint', text: state })),

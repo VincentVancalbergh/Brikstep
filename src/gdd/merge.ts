@@ -6,7 +6,7 @@
  * wrote is lost or rewritten behind their back:
  *   - an empty field is filled in with the imported text,
  *   - list items that are not there yet are added (lists never lose items),
- *   - entities are matched by name, levels and UI elements by name inside the same parent: new ones are
+ *   - entities are matched by name, levels, UI elements, events and quests by name inside the same parent: new ones are
  *     added, matching ones are merged with the same rules,
  *   - when a field already has different text, it is left alone and reported as a "conflict".
  *
@@ -16,7 +16,7 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { DesignDocument, Entity, Level, UiElement } from '../model/designDocument';
+import { DesignDocument, Entity, GameEvent, Level, Quest, UiElement, followEventIds } from '../model/designDocument';
 import { SIMPLE_FIELDS, getField, setField } from '../model/fields';
 import { depthFirst, uniqueId, wouldLoop } from '../model/tree';
 import { UNTITLED, slug } from './markdown';
@@ -79,6 +79,12 @@ export function alignIds(reference: DesignDocument, imported: DesignDocument): D
   // names such as "Boss room" or "Back button" can appear in many places.
   copy.levels = alignTree(reference.levels, copy.levels);
   copy.ui = alignTree(reference.ui, copy.ui);
+
+  // Events and quests: the same, and the quests follow the events whose IDs changed.
+  const oldEventIds = copy.events.map(event => ({ event, id: event.id }));
+  copy.events = alignTree(reference.events, copy.events);
+  followEventIds(copy.quests, new Map(oldEventIds.map(({ event, id }) => [id, event.id])));
+  copy.quests = alignTree(reference.quests, copy.quests);
   return copy;
 }
 
@@ -203,6 +209,44 @@ export function mergeDesign(target: DesignDocument, imported: DesignDocument): M
     if (added > 0) { summary.added.push(`Properties of ${match.name}: ${added}`); }
   }
 
+  // Events.
+  for (const event of aligned.events) {
+    const match = target.events.find(e => e.id === event.id);
+    if (!match) {
+      target.events.push(structuredClone(event));
+      summary.added.push(`Event "${event.name}"`);
+      continue;
+    }
+    mergeText(`Trigger of ${match.name}`, match.trigger ?? '', event.trigger ?? '', value => { match.trigger = value; });
+  }
+
+  // Questchains and quests.
+  for (const quest of aligned.quests) {
+    const match = target.quests.find(q => q.id === quest.id);
+    if (!match) {
+      target.quests.push(structuredClone(quest));
+      summary.added.push(`${quest.parentId ? 'Quest' : 'Questchain'} "${quest.name}"`);
+      continue;
+    }
+    const texts: [string, 'availableOn' | 'presentedBy' | 'endsOn' | 'startText' | 'progressionText' | 'completionText'][] = [
+      ['Available on', 'availableOn'], ['Presented by', 'presentedBy'], ['Ends on', 'endsOn'],
+      ['Start text', 'startText'], ['Progression text', 'progressionText'], ['Completion text', 'completionText'],
+    ];
+    for (const [label, key] of texts) {
+      mergeText(`${label} of ${match.name}`, match[key] ?? '', quest[key] ?? '', value => { match[key] = value; });
+    }
+    const lists: [string, 'objectives' | 'eventEffects'][] = [['Objectives', 'objectives'], ['Event effects', 'eventEffects']];
+    for (const [label, key] of lists) {
+      const list = [...(match[key] ?? [])];
+      mergeList(`${label} of ${match.name}`, list, quest[key] ?? []);
+      if (list.length > 0) { match[key] = list; }
+    }
+    const rewards = { ...(match.rewards ?? {}) };
+    const added = mergePairs('Reward', match.name, rewards, quest.rewards ?? {});
+    if (Object.keys(rewards).length > 0) { match.rewards = rewards; }
+    if (added > 0) { summary.added.push(`Rewards of ${match.name}: ${added}`); }
+  }
+
   // Entities.
   for (const entity of aligned.entities) {
     const match = target.entities.find(e => e.id === entity.id);
@@ -234,6 +278,8 @@ export function mergeDesign(target: DesignDocument, imported: DesignDocument): M
   target.levels = depthFirst(target.levels) as Level[];
   target.ui = depthFirst(target.ui) as UiElement[];
   target.entities = depthFirst(target.entities) as Entity[];
+  target.events = depthFirst(target.events) as GameEvent[];
+  target.quests = depthFirst(target.quests) as Quest[];
 
   // Sections Brikstep does not know (such as "## Notes") are added unless the same text is already there.
   for (const section of aligned.extraSections ?? []) {

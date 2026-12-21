@@ -14,7 +14,7 @@
  * in-memory form the UI works with.
  */
 
-import { TreeItem, chainOf, childrenOf, depthFirst, isPlaceholderId, moveItem, removeItem, renameId, uniqueId, wouldLoop } from './tree';
+import { DropPosition, TreeItem, chainOf, childrenOf, depthFirst, isPlaceholderId, moveItem, removeItem, renameId, uniqueId, wouldLoop } from './tree';
 
 export interface DesignDocument {
   name: string;
@@ -32,6 +32,10 @@ export interface DesignDocument {
   ui: UiElement[];
   levels: Level[];
   entities: Entity[];
+  /** Things that happen in the game and that quests (and later other parts) react to. */
+  events: GameEvent[];
+  /** The questchains, each followed by its quests (a quest's parentId is its questchain). */
+  quests: Quest[];
   globalSystems: string[];
   progressionAndEconomy: string; // Changed from string[] to string
   winLoseAndSaveRules: string; // Changed from string[] to string
@@ -185,6 +189,49 @@ export interface Entity {
   files?: LinkedFile[];
 }
 
+/** Something that happens in the game, such as "Wolf king dies". Quests refer to it by its ID. */
+export interface GameEvent {
+  id: string;
+  name: string;
+  /** Events can be grouped by putting them inside another one. */
+  parentId?: string;
+  /** What makes it happen, in the maker's own words, for example "Entity dies: Wolf king". */
+  trigger?: string;
+}
+
+/** Suggested beginnings for an event's trigger; any other text works too. */
+export const EVENT_TRIGGERS = [
+  'Entity dies: ', 'Item obtained: ', 'Quest completed: ', 'Player logs in', 'Talking to: ', 'Area discovered: ',
+];
+
+/**
+ * A questchain, or a quest inside one. Both are in the same list: an item without a parentId is a
+ * questchain, which has only a name; an item with one is a quest of that questchain. Quests are
+ * always directly inside a questchain, and their order in the list is their order in the chain.
+ */
+export interface Quest {
+  id: string;
+  name: string;
+  parentId?: string;
+  /** The ID of the event that makes the quest available (or a description, when there is no event for it yet). */
+  availableOn?: string;
+  /** How the player is offered the quest, for example "Added to an entity's dialog: Old miner". */
+  presentedBy?: string;
+  /** The ID of the event that ends the quest. The next quest can be available on the same event. */
+  endsOn?: string;
+  startText?: string;
+  progressionText?: string;
+  objectives?: string[];
+  completionText?: string;
+  /** What events set off during the quest, one per item, as "event-id: what happens". An event can appear more than once. */
+  eventEffects?: string[];
+  /** What the player gets, such as "XP: 100", "Items: Wolf pelt" or "Currency: 50 gold". */
+  rewards?: { [key: string]: string | number };
+}
+
+/** Suggested ways to present a quest; any other text works too. */
+export const QUEST_PRESENTATIONS = ["Added to an entity's dialog: ", 'Popped up', 'Added to the quest log immediately'];
+
 /** The visual types an entity can have (see the README's Entities list). */
 export const VISUAL_TYPES = [
   'None',
@@ -287,6 +334,8 @@ export function createEmptyDesign(): DesignDocument {
     ui: [],
     levels: [],
     entities: [],
+    events: [],
+    quests: [],
     globalSystems: [],
     progressionAndEconomy: "",
     winLoseAndSaveRules: "",
@@ -326,7 +375,104 @@ export function updateLevel(doc: DesignDocument, id: string, changes: LevelChang
   applyChanges(level, changes);
 }
 
-/** Writes changes into a level or UI element; empty values remove the field, an empty name becomes "Unnamed". */
+/** Adds an event (at the top, or inside `parentId`) with an ID made from its name. */
+export function addEvent(doc: DesignDocument, name: string, parentId?: string): GameEvent {
+  if (parentId && !doc.events.some(e => e.id === parentId)) { throw new Error(`Event with id ${parentId} not found`); }
+  const event: GameEvent = { id: uniqueId(doc.events, slug(name)), name };
+  if (parentId) { event.parentId = parentId; }
+  doc.events.push(event);
+  reorder(doc.events);
+  return event;
+}
+
+/** The event fields the Game Design tab can change. */
+export type EventChanges = Partial<Omit<GameEvent, 'id' | 'parentId'>>;
+
+/** Changes the fields of an event. An empty text removes the field. */
+export function updateEvent(doc: DesignDocument, id: string, changes: EventChanges): void {
+  const event = doc.events.find(e => e.id === id);
+  if (!event) { throw new Error(`Event with id ${id} not found`); }
+  applyChanges(event, changes);
+}
+
+/** Removes an event; the events inside it move up. Quests that name it keep doing so, and their card says it is missing. */
+export function removeEvent(doc: DesignDocument, id: string): void {
+  removeItem(doc.events, id);
+}
+
+/** Adds a questchain, or (with the ID of a questchain) a quest at its end. */
+export function addQuest(doc: DesignDocument, name: string, chainId?: string): Quest {
+  if (chainId && !doc.quests.some(q => q.id === chainId && !q.parentId)) { throw new Error(`Questchain with id ${chainId} not found`); }
+  const quest: Quest = { id: uniqueId(doc.quests, slug(name)), name };
+  if (chainId) { quest.parentId = chainId; }
+  doc.quests.push(quest);
+  reorder(doc.quests);
+  return quest;
+}
+
+/** The quest fields the Game Design tab can change. A questchain only has a name. */
+export type QuestChanges = Partial<Omit<Quest, 'id' | 'parentId'>>;
+
+/** Changes the fields of a quest or the name of a questchain. An empty text, list or rewards list removes the field. */
+export function updateQuest(doc: DesignDocument, id: string, changes: QuestChanges): void {
+  const quest = doc.quests.find(q => q.id === id);
+  if (!quest) { throw new Error(`Quest with id ${id} not found`); }
+  if (!quest.parentId && Object.keys(changes).some(k => k !== 'name')) { throw new Error('A questchain only has a name; the other fields belong to its quests.'); }
+  applyChanges(quest, changes);
+}
+
+/** Removes a quest, or a questchain with all its quests (a quest cannot exist outside a questchain). */
+export function removeQuest(doc: DesignDocument, id: string): void {
+  if (!doc.quests.some(q => q.id === id)) { throw new Error(`Quest with id ${id} not found`); }
+  doc.quests = doc.quests.filter(q => q.id !== id && q.parentId !== id);
+}
+
+/**
+ * Moves an item in one of the trees (see moveItem). In the questchains, a questchain stays at the
+ * top and a quest stays directly inside a questchain (it may move to another one).
+ * @throws when the move is not allowed; the document is then unchanged.
+ */
+export function moveInTree(doc: DesignDocument, tree: TreeKey, id: string, targetId: string | undefined, position: DropPosition): void {
+  if (tree !== 'quests') { moveItem(treeItems(doc, tree), id, targetId, position); return; }
+  const moved = structuredClone(doc.quests);
+  const wasChain = !moved.find(q => q.id === id)?.parentId;
+  moveItem(moved, id, targetId, position);
+  const parentId = moved.find(q => q.id === id)!.parentId;
+  if (wasChain && parentId) { throw new Error('A questchain cannot be put inside another one.'); }
+  if (!wasChain && !parentId) { throw new Error('A quest must be inside a questchain.'); }
+  if (moved.find(q => q.id === parentId)?.parentId) { throw new Error('A quest cannot be put inside another quest, only inside a questchain.'); }
+  doc.quests = moved;
+}
+
+/**
+ * Makes the quests follow events whose IDs changed. `newIds` maps old event IDs to new ones; all
+ * are replaced in one go, so two events can also swap IDs.
+ */
+export function followEventIds(quests: Quest[], newIds: Map<string, string>): void {
+  for (const quest of quests) {
+    if (quest.availableOn) { quest.availableOn = newIds.get(quest.availableOn) ?? quest.availableOn; }
+    if (quest.endsOn) { quest.endsOn = newIds.get(quest.endsOn) ?? quest.endsOn; }
+    quest.eventEffects = quest.eventEffects?.map(effect => {
+      const id = effectEvent(effect);
+      return id !== undefined && newIds.has(id) ? newIds.get(id)! + effect.slice(effect.indexOf(':')) : effect;
+    });
+    if (!quest.eventEffects) { delete quest.eventEffects; }
+  }
+}
+
+/** The event an event effect starts with: "wolf-king-dies: play the howl" -> "wolf-king-dies". */
+function effectEvent(effect: string): string | undefined {
+  const colon = effect.indexOf(':');
+  return colon > 0 ? effect.slice(0, colon).trim() : undefined;
+}
+
+/** The events a quest refers to, each once, in the order of the event list. Names without an event are left out. */
+export function eventsOfQuest(doc: DesignDocument, quest: Quest): GameEvent[] {
+  const ids = [quest.availableOn, quest.endsOn, ...(quest.eventEffects ?? []).map(effectEvent)];
+  return doc.events.filter(e => ids.includes(e.id));
+}
+
+/** Writes changes into a level, UI element, event or quest; empty values remove the field, an empty name becomes "Unnamed". */
 function applyChanges(item: { name: string }, changes: object): void {
   for (const [key, value] of Object.entries(changes)) {
     const empty = value === undefined || (typeof value === 'string' && !value.trim())
@@ -428,21 +574,22 @@ export function slug(name: string): string {
   return id;
 }
 
-/** The three trees of a design document. */
-export type TreeKey = 'ui' | 'levels' | 'entities';
+/** The trees of a design document. */
+export type TreeKey = 'ui' | 'levels' | 'entities' | 'events' | 'quests';
 
 /** The list of items of one tree. */
 export function treeItems(doc: DesignDocument, tree: TreeKey): { id: string; name: string; parentId?: string }[] {
-  return tree === 'ui' ? doc.ui : tree === 'levels' ? doc.levels : doc.entities;
+  return doc[tree];
 }
 
 /**
- * Gives a UI element, level or entity a new ID; the items inside it follow, and so do the paths
- * of an entity's generated files (assets/<id>/...), whose folder is renamed with it.
+ * Gives an item of a tree a new ID; the items inside it follow, and so do the paths of an entity's
+ * generated files (assets/<id>/...), whose folder is renamed with it, and the quests that name an event.
  * @throws Error saying what is wrong with the new ID (empty, not unique, odd characters).
  */
 export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: string): void {
   renameId(treeItems(doc, tree), id, newId);
+  if (tree === 'events') { followEventIds(doc.quests, new Map([[id, newId]])); }
   // The entity's generated files move with it (the Game Design tab renames assets/<id>/), so
   // the paths in its concept art follow.
   const art = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId)?.conceptArt : undefined;
@@ -471,7 +618,7 @@ export function idFollowsName(doc: DesignDocument, tree: TreeKey, id: string): v
   if (tree === 'entities' && (item as Entity).conceptArt) { return; }
   const base = slug(item.name);
   if (isPlaceholderId(base)) { return; }
-  renameId(items, id, uniqueId(items.filter(i => i !== item), base));
+  changeId(doc, tree, id, uniqueId(items.filter(i => i !== item), base));
 }
 
 /** Puts a tree's list in tree order (parents before children), changing the list itself. */

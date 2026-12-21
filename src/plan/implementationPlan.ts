@@ -19,10 +19,10 @@
  */
 
 import {
-  DesignDocument, Entity, Level, UiElement, effectiveMechanics, isGenerated, meshParts, assemblyOf, effectiveMusic, effectiveProperties, slug,
+  DesignDocument, Entity, Level, UiElement, effectiveMechanics, isGenerated, meshParts, assemblyOf, eventsOfQuest, effectiveMusic, effectiveProperties, slug,
 } from '../model/designDocument';
 import { chainOf, depthFirst } from '../model/tree';
-import { serializeEntity, serializeLevel, serializeUiElement } from '../gdd/markdown';
+import { serializeEvent, serializeQuest, serializeEntity, serializeLevel, serializeUiElement } from '../gdd/markdown';
 import { GDD_SECTIONS, SimpleFieldKey } from '../model/fields';
 import { getField } from '../model/fields';
 
@@ -36,7 +36,9 @@ type ReadRef =
   | { field: SimpleFieldKey }
   | { entity: string }
   | { level: string }
-  | { ui: string };
+  | { ui: string }
+  | { event: string }
+  | { quest: string };
 
 /** One task of the plan. */
 export interface PlanTask {
@@ -314,7 +316,64 @@ export function planMilestones(doc: DesignDocument): Milestone[] {
     ],
   });
 
-  // 7. Rules and progression.
+  // 7. Events and quests. Events come first, because quests start and end on them.
+  const events = depthFirst(doc.events).filter(e => e.trigger || !doc.events.some(c => c.parentId === e.id));   // not the groups
+  const quests = doc.quests.filter(q => q.parentId);
+  if (events.length > 0 || quests.length > 0) {
+    const tasks: PlanTask[] = [{
+      id: 'events-foundation', title: 'Event system', dependsOn: ['core-loop', ...systemIds], read: [],
+      goal: 'One place where the game reports that an event happened, by its ID, and other parts can listen for it.',
+      steps: [
+        'Build a small module with two functions: report an event by its ID, and listen for an event by its ID.',
+        'Put the events of the design document in a data file (ID, name, trigger), and report an unknown ID as a clear error.',
+      ],
+      doneWhen: ['A test listens for an event, reports it and checks that the listener was called once.', 'A test with an unknown event ID gets a clear error.'],
+    }];
+    for (const event of events) {
+      tasks.push({
+        id: `event-${event.id}`, title: `Event: ${event.name}`, dependsOn: ['events-foundation'], read: [{ event: event.id }],
+        goal: `The event ${event.id} is reported when its trigger happens.`,
+        steps: [event.trigger ? `Report it at the place in the code where this happens: ${event.trigger}.` : 'The design document gives no trigger yet: write that under Questions, and only add a way to report it from a test.'],
+        doneWhen: ['A test makes the trigger happen and checks that the event is reported.'],
+      });
+    }
+    if (quests.length > 0) {
+      tasks.push({
+        id: 'quests-foundation', title: 'Quest system', dependsOn: ['events-foundation', 'ui-framework'], read: [],
+        goal: 'A system that runs any quest from data, so a new quest needs no new code.',
+        steps: [
+          'Define the quest data: ID, questchain, the events it becomes available and ends on, how it is presented, its texts, objectives, event effects and rewards.',
+          'Give each quest a state: not available, available, active or completed. Its events move it from one to the next.',
+          'When one event both ends a quest and makes the next one available, complete the first one before offering the next.',
+          'Show active quests with their objectives and texts in a simple quest log (use the one in the UI section when there is one).',
+          'While a quest is active, run its event effects (animations, sounds, music, voice lines, cutscenes) through the asset loader.',
+        ],
+        doneWhen: ['A test runs a made-up chain of two quests, where one event ends the first and offers the second.', 'A test checks that a reward is given exactly once.'],
+      });
+    }
+    for (const quest of quests) {
+      const used = eventsOfQuest(doc, quest);
+      const chain = doc.quests.find(q => q.id === quest.parentId);
+      tasks.push({
+        id: `quest-${quest.id}`, title: `Quest: ${quest.name}`,
+        dependsOn: ['quests-foundation', ...events.filter(e => used.includes(e)).map(e => `event-${e.id}`)],
+        read: [{ quest: quest.id }, ...used.map(e => ({ event: e.id }))],
+        goal: `${quest.name}${chain ? ` (questchain ${chain.name})` : ''} can be played from start to end.`,
+        steps: [
+          'Add the quest to the quest data, with its texts exactly as in the design document.',
+          quest.availableOn ? `It becomes available on: ${quest.availableOn}.` : 'It names no event that makes it available: offer it from the start of the game, and write that under Questions.',
+          ...(quest.presentedBy ? [`How it is presented: ${quest.presentedBy}.`] : []),
+          quest.endsOn ? `It ends on: ${quest.endsOn}.` : 'It names no event that ends it: end it when all its objectives are done, and write that under Questions.',
+          ...(quest.eventEffects?.length ? [`Its event effects: ${quest.eventEffects.join('; ')}.`] : []),
+          ...(quest.rewards ? [`Its rewards: ${Object.entries(quest.rewards).map(([k, v]) => `${k}: ${v}`).join('; ')}.`] : []),
+        ],
+        doneWhen: ['A test plays the quest through its events, from available to completed, and checks the rewards.'],
+      });
+    }
+    milestones.push({ title: 'Events and quests', purpose: 'What happens in the game, and the quests that react to it.', tasks });
+  }
+
+  // 8. Rules and progression.
   const rules: PlanTask[] = [];
   // The rules build on the core loop and the systems; the order of the file already puts them
   // after the content, so a builder taking tasks from the top reaches them last.
@@ -359,7 +418,7 @@ export function planMilestones(doc: DesignDocument): Milestone[] {
     milestones.push({ title: 'Rules and progression', purpose: 'What turns the content into a whole game.', tasks: rules });
   }
 
-  // 8. Finish.
+  // 9. Finish.
   const all = milestones.flatMap(m => m.tasks).map(t => t.id);
   milestones.push({
     title: 'Finish',
@@ -521,7 +580,8 @@ function readText(doc: DesignDocument, ref: ReadRef): string {
     const sub = section?.subfields?.find(f => f.key === ref.field);
     return sub ? `${section!.heading} > ${sub.label}` : section?.heading ?? ref.field;
   }
-  const [heading, items, id] = 'entity' in ref ? ['Entities', doc.entities, ref.entity] : 'level' in ref ? ['Levels', doc.levels, ref.level] : ['UI', doc.ui, ref.ui];
+  const [heading, items, id] = 'entity' in ref ? ['Entities', doc.entities, ref.entity] : 'level' in ref ? ['Levels', doc.levels, ref.level]
+    : 'event' in ref ? ['Events', doc.events, ref.event] : 'quest' in ref ? ['Questchains', doc.quests, ref.quest] : ['UI', doc.ui, ref.ui];
   const chain = chainOf(items as { id: string; name: string; parentId?: string }[], id);
   const item = chain[chain.length - 1];
   return chain.length > 1 ? `${heading} > ${item.name} (inside ${chain.slice(0, -1).map(c => c.name).join(' > ')})` : `${heading} > ${item?.name ?? id}`;
@@ -734,5 +794,7 @@ function excerpt(doc: DesignDocument, ref: ReadRef): string {
     return chainOf(doc.entities, ref.entity).map(e => { const copy = structuredClone(e); delete copy.conceptArt; return serializeEntity(copy); }).join('\n\n');
   }
   if ('level' in ref) { return chainOf(doc.levels, ref.level).map(serializeLevel).join('\n\n'); }
+  if ('event' in ref) { return serializeEvent(doc.events.find(e => e.id === ref.event)!); }
+  if ('quest' in ref) { return chainOf(doc.quests, ref.quest).map(serializeQuest).join('\n\n'); }
   return chainOf(doc.ui, ref.ui).map(serializeUiElement).join('\n\n');
 }

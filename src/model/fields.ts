@@ -2,7 +2,7 @@
  * The simple fields of the game design document and the Markdown sections they live in.
  *
  * "Simple" fields are plain text or plain lists (the pitch, the design pillars, ...).
- * The UI, levels and entities are trees and are handled separately.
+ * The UI, levels, entities, events and questchains are trees and are handled separately.
  *
  * This list is the single description of the document's layout. Three places use it:
  *   - src/gdd/markdown.ts, to write and read the headings in the right order,
@@ -35,13 +35,13 @@ export interface SimpleField {
 
 /**
  * One `## ` section of the document. A section holds either one field directly,
- * several sub-fields (each under its own `### ` heading), or a tree (levels or entities).
+ * several sub-fields (each under its own `### ` heading), or a tree (such as levels or entities).
  */
 export interface SectionDef {
   heading: string;
   field?: SimpleField;
   subfields?: SimpleField[];
-  tree?: 'ui' | 'levels' | 'entities';
+  tree?: 'ui' | 'levels' | 'entities' | 'events' | 'quests';
 }
 
 /** The multiplayer models listed in the README. */
@@ -93,6 +93,8 @@ export const GDD_SECTIONS: SectionDef[] = [
   { heading: 'UI', tree: 'ui' },
   { heading: 'Levels', tree: 'levels' },
   { heading: 'Entities', tree: 'entities' },
+  { heading: 'Events', tree: 'events' },
+  { heading: 'Questchains', tree: 'quests' },
   {
     heading: 'Global systems',
     field: { key: 'globalSystems', label: 'Global systems', kind: 'list', hint: 'Game-wide rules entities plug into, such as factions, combat or crafting, one per line.' },

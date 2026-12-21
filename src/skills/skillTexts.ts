@@ -15,7 +15,7 @@
  * This file does not import VS Code, so it is unit tested.
  */
 
-import { createEmptyDesign, VISUAL_TYPES, FILE_TYPES } from '../model/designDocument';
+import { createEmptyDesign, VISUAL_TYPES, FILE_TYPES, EVENT_TRIGGERS, QUEST_PRESENTATIONS } from '../model/designDocument';
 import { GDD_SECTIONS } from '../model/fields';
 import { serializeGdd, UNTITLED } from '../gdd/markdown';
 import { OPERATION_LABELS } from '../ai/operations';
@@ -85,6 +85,18 @@ function exampleDocument(): string {
         tPoses: [],
       } },
   ];
+  doc.events = [
+    { id: 'cave-discovered', name: 'Cave discovered', trigger: 'Area discovered: Cave' },
+    { id: 'bat-dies', name: 'Cave bat dies', trigger: 'Entity dies: Cave bat' },
+  ];
+  doc.quests = [
+    { id: 'cave-trouble', name: 'Cave trouble' },
+    { id: 'find-the-cave', name: 'Find the cave', parentId: 'cave-trouble', presentedBy: 'Added to the quest log immediately', endsOn: 'cave-discovered',
+      startText: 'Something screeches below the clearing.', objectives: ['Find the cave'], rewards: { XP: 20 } },
+    { id: 'silence-the-bat', name: 'Silence the bat', parentId: 'cave-trouble', availableOn: 'cave-discovered', presentedBy: 'Popped up', endsOn: 'bat-dies',
+      startText: 'There it is again. Make it stop.', progressionText: 'The bat still screeches.', objectives: ['Defeat the cave bat'], completionText: 'Silence, at last.',
+      eventEffects: ['bat-dies: play the falling animation', 'bat-dies: music fades out'], rewards: { XP: 50, Items: 'Bat wing', Currency: '10 gold' } },
+  ];
   return serializeGdd(doc);
 }
 
@@ -94,11 +106,11 @@ function designDocumentSkill(): string {
     if (s.subfields) {
       return `- \`## ${s.heading}\`: no text of its own, only these sub-headings:\n${s.subfields.map(f => `  - \`### ${f.label}\`: ${f.kind === 'list' ? 'a list' : 'free text'}. ${f.hint}`).join('\n')}`;
     }
-    return `- \`## ${s.heading}\`: the ${s.tree === 'ui' ? 'UI' : s.tree} tree (see below).`;
+    return `- \`## ${s.heading}\`: the ${s.tree === 'ui' ? 'UI' : s.tree === 'quests' ? 'questchains' : s.tree} tree (see below).`;
   }).join('\n');
 
   return header('brikstep-design-document',
-    'Read and edit a Brikstep game design document (a *.gdd.md file) without breaking its format. Use whenever you create, change, restructure or review a .gdd.md file, or add UI elements, levels, entities, mechanics or other design content to it.') + `
+    'Read and edit a Brikstep game design document (a *.gdd.md file) without breaking its format. Use whenever you create, change, restructure or review a .gdd.md file, or add UI elements, levels, entities, mechanics, events, quests or other design content to it.') + `
 # Editing a Brikstep game design document
 
 A Brikstep game design document (GDD) is a Markdown file whose name ends in \`.gdd.md\`. The Brikstep VS Code extension shows it as a form (the Game Design tab) and reads it with a strict parser. When the parser cannot read the file, the form shows nothing but the error, so **every edit must keep the format below exactly**. The parser never drops anything silently: what it does not understand is an error, with a line number.
@@ -131,15 +143,15 @@ Any other \`## \` section (for example \`## Notes\`) is allowed: Brikstep keeps 
 - **Lists:** only \`- item\` bullets, one item per bullet. A line that is not a bullet continues the bullet above it. Text before the first bullet is an error.
 - No text directly under a section that only has sub-headings (such as \`## Genre, audience and tone\`).
 
-## UI, levels and entities: three trees
+## UI, levels, entities, events and questchains: trees
 
-The UI, the levels and the entities are trees stored the same way: one \`### <name>\` heading per item, listed one after another under \`## UI\`, \`## Levels\` or \`## Entities\`, never nested deeper. The tree is made with properties right under the heading:
+The UI, the levels, the entities, the events and the questchains are trees stored the same way: one \`### <name>\` heading per item, listed one after another under \`## UI\`, \`## Levels\`, \`## Entities\`, \`## Events\` or \`## Questchains\`, never nested deeper. The tree is made with properties right under the heading:
 
 - \`- **ID:** <id>\`: required and unique within its tree. Use lowercase words joined by hyphens (\`cave-bat\`).
 - \`- **Parent:** <id of another item in the same tree>\`: leave it out for an item at the top. The parent must exist, and an item may not end up inside itself.
 - The order in the file is the order in the tree: write a parent before its children, and children in the order they should appear.
 
-**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art and Files to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
+**Do not change the ID of an existing item unless the user asks**: other items refer to it, and Brikstep stores generated files in \`assets/<entity id>/\`. Rename with the heading text instead. When the user does ask, give every item whose Parent is the old ID the new one too, for an event change it in every quest that names it, keep the ID unique in its tree, and, for an entity with generated files, rename its folder \`assets/<old id>/\` to \`assets/<new id>/\` (with \`git mv\` when Git tracks the files) and change the paths under its Concept art and Files to match. Easier: ask the user to change the ID in Brikstep's Game Design tab, which does all of this. IDs are lower-case words joined by hyphens, at most 60 characters.
 
 ### A UI element
 
@@ -168,6 +180,23 @@ Every character, enemy, item and object.
 - An optional \`#### Files\` after Mechanics (see Files below).
 - \`#### Concept art\` is written by Brikstep's concept art workflow; see the brikstep-workflows skill before touching it.
 
+### An event
+
+Something that happens in the game and that quests react to.
+
+- Properties (only these): \`ID\`, \`Parent\` (only to group events), \`Trigger\` (free words saying what makes it happen, such as ${EVENT_TRIGGERS.map(t => `\`${t.trim()}${t.endsWith(' ') ? ' ...' : ''}\``).join(', ')}).
+- No sub-headings.
+
+### A questchain and its quests
+
+Both are \`### \` headings under \`## Questchains\`. An item without a Parent is a questchain: it has only an \`ID\`. An item whose Parent is a questchain is a quest of it. A quest always needs a Parent, and that Parent is always a questchain, never another quest. A quest that stands alone gets a questchain of its own. The order of the quests is their order in the chain.
+
+- Properties of a quest (only these): \`ID\`, \`Parent\`, \`Available on\` (the ID of the event that makes it available), \`Presented by\` (free words, such as ${QUEST_PRESENTATIONS.map(t => `\`${t.trim()}${t.endsWith(' ') ? ' ...' : ''}\``).join(', ')}), \`Ends on\` (the ID of the event that ends it).
+- Optional sub-headings of a quest (only these, in this order, each at most once): \`#### Start text\`, \`#### Progression text\` (free text), \`#### Objectives\` (a list), \`#### Completion text\` (free text), \`#### Event effects\` (a list) and \`#### Rewards\` (\`- name: value\` bullets, such as \`- XP: 100\`, \`- Items: Bat wing\` or \`- Currency: 10 gold\`).
+- Each event effect is \`- event-id: what happens\`: an animation, sound, music, voice line, cutscene and so on. Repeat the event ID on another bullet when it sets off more than one thing.
+- To let one quest lead to the next, end the first on an event and make the next one available on that same event.
+- Add the event under \`## Events\` when a quest needs one that is not there. The parser does not check that a named event exists, so check that yourself.
+
 ### Files
 
 A UI element, level or entity can list files made for it (for example concept images or models made before the project used Brikstep) under \`#### Files\`, one bullet each: \`- [name](path) (type)\`, such as \`- [Front view](assets/slime/front.png) (Concept)\`.
@@ -186,8 +215,9 @@ ${exampleDocument().trim()}
 ## Things that break the parser
 
 - A \`## \` heading misspelled or in the wrong order, a section twice, or a \`### \` heading under a section that does not have it.
-- Nesting UI elements, levels or entities as \`#### \` headings instead of using Parent.
+- Nesting UI elements, levels, entities, events or quests as \`#### \` headings instead of using Parent.
 - Two items with the same ID, a Parent that does not exist, or a loop of parents.
+- A quest without a Parent, or with another quest as its Parent.
 - Any property other than the ones listed (put extra information in the description instead).
 - A mechanic or a level or UI property without \`name: value\`.
 - Text directly under \`## UI\`, \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
