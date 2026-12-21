@@ -7,6 +7,7 @@
  */
 
 import { connect, h, statusLine } from './common';
+import { SearchItem, findInTree } from '../shared/treeFilter';
 import type { Entities3dFromWebview, Entities3dToWebview, ModelEntityView, ModelView } from '../shared/messages';
 
 const send = connect<Entities3dToWebview, Entities3dFromWebview>(onMessage);
@@ -15,6 +16,7 @@ const app = document.getElementById('app')!;
 /** The entities the user ticked. Kept here, so ticks survive the redraws after each result. */
 const selected = new Set<string>();
 let entities: ModelEntityView[] = [];
+let tree: SearchItem[] = [];
 let running = false;
 
 // ----- Page skeleton (built once) -----
@@ -26,12 +28,23 @@ const facesInput = h('input', { class: 'inline', attrs: { type: 'number', min: '
 const useConcept = h('input', { attrs: { type: 'checkbox' }, on: { change: () => send({ type: 'useConcept', value: useConcept.checked }) } });
 const runButton = h('button', { text: 'Make 3D models', on: { click: () =>
   send({ type: 'run', entityIds: [...selected], count: Number(countInput.value), faces: facesInput.value.trim() ? Number(facesInput.value) : NaN }) } });
-/** Ticks every entity, except those made of parts: their parts each get a model instead. */
-const selectAll = h('input', { attrs: { type: 'checkbox', 'aria-label': 'Select all entities that are not made of parts' } });
+const searchInput = h('input', { class: 'inline', attrs: { type: 'search', placeholder: 'Search entities', 'aria-label': 'Search entities', style: 'width: 18em' },
+  title: 'Looks in the name, ID, type and description. With several words, all of them must be there.', on: { input: () => render() } });
+const withChildren = h('input', { attrs: { type: 'checkbox' }, on: { change: () => render() } });
+const shownCount = h('span', { class: 'hint' });
+const hiddenTicks = h('span', { class: 'hint' });
+const untickHidden = h('button', { class: 'link', text: 'untick them', on: { click: () => {
+  const shown = new Set(shownEntities().map(e => e.id));
+  for (const id of [...selected]) { if (!shown.has(id)) { selected.delete(id); } }
+  render();
+} } });
+/** Ticks every entity shown, except those made of parts: their parts each get a model instead. */
+const selectAll = h('input', { attrs: { type: 'checkbox', 'aria-label': 'Select all shown entities that are not made of parts' } });
 selectAll.addEventListener('change', () => {
-  const on = selectAll.checked;
-  selected.clear();
-  if (on) { entities.filter(e => e.parts.length === 0).forEach(e => selected.add(e.id)); }
+  // Entities hidden by the search keep their ticks, so several searches can be combined.
+  for (const e of shownEntities()) {
+    if (!selectAll.checked) { selected.delete(e.id); } else if (e.parts.length === 0) { selected.add(e.id); }
+  }
   render();
 });
 const tbody = h('tbody');
@@ -58,6 +71,9 @@ app.append(h('main', { class: 'page' },
   ),
   h('div', { class: 'hint', text: 'Tick entities, then press Make 3D models. Trellis.2 (in ComfyUI) turns each entity\'s T-pose into textured models. Click a model to continue with it in the Texturing or 3D to cloth tab. Each model is saved as soon as it is ready.' }),
   status.el,
+  h('div', { class: 'toolbar' }, searchInput,
+    h('label', { title: 'Also shows everything inside the found entities, however deep. Entities without a 3D type are searched too: finding a group shows the 3D entities in it.' }, withChildren, ' Show children of found entities'),
+    shownCount, h('span', { class: 'spacer' }), hiddenTicks, untickHidden),
   emptyMessage,
   table,
 ));
@@ -69,17 +85,20 @@ function onMessage(message: Entities3dToWebview): void {
   switch (message.type) {
     case 'state':
       entities = message.entities;
+      tree = message.tree;
       running = message.running;
       useConcept.checked = message.useConcept;
       documentLabel.textContent = `Design document: ${message.documentName}`;
       // Forget ticks of entities that no longer exist or are no longer 3D.
       for (const id of [...selected]) { if (!entities.some(e => e.id === id)) { selected.delete(id); } }
-      render('There are no entities of a 3D type. Set the Type of an entity to 3D, Composite 3D or Cloth in the Game Design tab first.');
+      render();
       break;
     case 'noDocument':
       entities = [];
+      tree = [];
       documentLabel.textContent = message.message;
-      render('');
+      render();
+      emptyMessage.replaceChildren();
       break;
     case 'status':
       status.show(message.status);
@@ -89,13 +108,36 @@ function onMessage(message: Entities3dToWebview): void {
 
 // ----- Drawing the table -----
 
-function render(whenEmpty = ''): void {
-  table.hidden = entities.length === 0;
-  emptyMessage.replaceChildren(entities.length === 0 && whenEmpty ? h('p', { class: 'hint', text: whenEmpty }) : '');
-  const whole = entities.filter(e => e.parts.length === 0);
+/** The entities that match the search box, in tree order. */
+function shownEntities(): ModelEntityView[] {
+  const found = findInTree(tree, searchInput.value, withChildren.checked);
+  return entities.filter(e => found.has(e.id));
+}
+
+/** What to say when the table is empty. */
+function emptyText(): string {
+  if (entities.length === 0) { return 'There are no entities of a 3D type. Set the Type of an entity to 3D, Composite 3D or Cloth in the Game Design tab first.'; }
+  // A found group (such as "Enemies", type None) has no row of its own; its children can have one.
+  if (!withChildren.checked && entities.some(e => findInTree(tree, searchInput.value, true).has(e.id))) {
+    return 'Only entities without a 3D type were found. Tick "Show children of found entities" to see the 3D entities inside them.';
+  }
+  return 'No 3D entities were found.';
+}
+
+function render(): void {
+  const shown = shownEntities();
+  table.hidden = shown.length === 0;
+  emptyMessage.replaceChildren(shown.length === 0 ? h('p', { class: 'hint', text: emptyText() }) : '');
+  shownCount.textContent = shown.length < entities.length ? `${shown.length} of ${entities.length} shown` : '';
+  // Ticked entities are included in a run even when the search hides them, so say how many there are.
+  const hidden = selected.size - shown.filter(e => selected.has(e.id)).length;
+  hiddenTicks.textContent = hidden > 0 ? `${hidden} ticked but hidden by the search` : '';
+  untickHidden.hidden = hidden === 0;
+  runButton.textContent = selected.size > 0 ? `Make 3D models (${selected.size} ticked)` : 'Make 3D models';
+  const whole = shown.filter(e => e.parts.length === 0);
   selectAll.checked = whole.length > 0 && whole.every(e => selected.has(e.id));
   runButton.disabled = running || entities.length === 0;
-  tbody.replaceChildren(...entities.map(renderRow));
+  tbody.replaceChildren(...shown.map(renderRow));
 }
 
 function renderRow(entity: ModelEntityView): HTMLElement {

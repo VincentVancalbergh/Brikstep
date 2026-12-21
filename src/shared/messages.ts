@@ -10,6 +10,7 @@
  * (this is called a "discriminated union").
  */
 
+import type { SearchItem } from './treeFilter';
 import type { DesignDocument, Choice, CropArea, VisualType, LevelChanges, UiChanges, EventChanges, QuestChanges, TreeKey, LinkedFile } from '../model/designDocument';
 import type { DropPosition } from '../model/tree';
 import type { MergeProposal } from '../gdd/mergeProposal';
@@ -304,7 +305,8 @@ export interface ModelEntityView {
 }
 
 export type Entities3dToWebview =
-  | { type: 'state'; documentName: string; entities: ModelEntityView[]; useConcept: boolean; running: boolean }
+  /** tree: every entity of the document, also those without a 3D type, for the search box. */
+  | { type: 'state'; documentName: string; entities: ModelEntityView[]; tree: SearchItem[]; useConcept: boolean; running: boolean }
   /** No design document is open yet, or it cannot be read. */
   | { type: 'noDocument'; message: string }
   | { type: 'status'; status: Status | null };

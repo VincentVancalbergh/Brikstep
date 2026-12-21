@@ -127,6 +127,8 @@ export class Entities3dPanel {
       type: 'state',
       documentName: vscode.workspace.asRelativePath(this.document.uri),
       entities: await Promise.all(entities.map(e => this.entityView(design, e))),
+      tree: design.entities.map(e => ({ id: e.id, name: e.name, parentId: e.parentId,
+        text: [e.name, e.id, e.visualType ?? '', e.description].join('\n') })),
       useConcept: this.useConcept,
       running: this.running,
     });
