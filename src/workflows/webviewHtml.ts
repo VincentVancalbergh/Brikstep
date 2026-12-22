@@ -3,7 +3,7 @@
  *
  * The page itself is almost empty: the script (built from src/webview/<name>.ts by esbuild) creates
  * the UI. The Content-Security-Policy meta tag is a safety rule for the page: it may only run our
- * own script (marked with a random "nonce"), use our stylesheet, and show images from the folders
+ * own script (marked with a random "nonce"), use our stylesheet, and show images and play sounds from the folders
  * VS Code allows (webview.cspSource).
  */
 
@@ -19,7 +19,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, s
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; media-src ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${styleUri}">
   <title>${title}</title>

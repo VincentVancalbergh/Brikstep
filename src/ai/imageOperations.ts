@@ -1,5 +1,5 @@
 /**
- * The image operations: pipeline steps that create images, and which model runs each one.
+ * The image operations: pipeline steps that create images, 3D models or sounds, and which model runs each one.
  *
  * Text operations (ai/operations.ts) run in Ollama or a hosted provider. Image operations run in
  * ComfyUI only: Ollama works with text models, so it is not offered here. Each operation uses one
@@ -12,26 +12,28 @@
 import type { WorkflowInput } from './customWorkflow';
 
 /** The steps that run in ComfyUI. */
-export type ImageOperationName = 'generate_concept_art' | 'generate_tpose' | 'generate_model' | 'texture_model';
+export type ImageOperationName = 'generate_concept_art' | 'generate_tpose' | 'generate_model' | 'texture_model' | 'generate_sound';
 
-export const IMAGE_OPERATION_NAMES: ImageOperationName[] = ['generate_concept_art', 'generate_tpose', 'generate_model', 'texture_model'];
+export const IMAGE_OPERATION_NAMES: ImageOperationName[] = ['generate_concept_art', 'generate_tpose', 'generate_model', 'texture_model', 'generate_sound'];
 
 export const IMAGE_OPERATION_LABELS: Record<ImageOperationName, string> = {
   generate_concept_art: 'Concept art (prompt to image)',
   generate_tpose: 'T-pose (image editing)',
   generate_model: '3D model (T-pose to 3D)',
   texture_model: 'Texturing (3D model + reference image)',
+  generate_sound: 'Sound effect (prompt to sound)',
 };
 
 /**
  * What each step gives a custom workflow, and what it expects back. The crop is optional for the
  * T-pose: without a "Brikstep crop" node the whole concept image is used.
  */
-export const IMAGE_STEP_IO: Record<ImageOperationName, { needs: WorkflowInput[]; optional: WorkflowInput[]; produces: 'image' | 'mesh' }> = {
+export const IMAGE_STEP_IO: Record<ImageOperationName, { needs: WorkflowInput[]; optional: WorkflowInput[]; produces: 'image' | 'mesh' | 'sound' }> = {
   generate_concept_art: { needs: ['prompt'], optional: [], produces: 'image' },
   generate_tpose: { needs: ['image'], optional: ['crop', 'prompt'], produces: 'image' },
   generate_model: { needs: ['image'], optional: ['prompt'], produces: 'mesh' },
   texture_model: { needs: ['mesh', 'image'], optional: ['prompt'], produces: 'mesh' },
+  generate_sound: { needs: ['prompt'], optional: ['seconds'], produces: 'sound' },
 };
 
 /** Where image operations can run. Only ComfyUI for now; hosted image services may be added later. */
@@ -50,6 +52,7 @@ export const IMAGE_MODEL_KIND: Partial<Record<ImageOperationName, { folder: stri
   generate_concept_art: { folder: 'checkpoints', kind: 'a FLUX schnell checkpoint' },
   generate_tpose: { folder: 'diffusion_models', kind: 'a Qwen-Image-Edit model' },
   generate_model: { folder: 'diffusion_models', kind: 'a Trellis.2 model' },
+  generate_sound: { folder: 'checkpoints', kind: 'a Stable Audio 3 checkpoint' },
 };
 
 export interface ImageOperationSetting {
@@ -71,6 +74,7 @@ export const DEFAULT_IMAGE_OPERATION_SETTINGS: ImageOperationSettings = {
   generate_tpose: { provider: 'comfyui', model: 'qwen_image_edit_2509_fp8_e4m3fn.safetensors' },
   generate_model: { provider: 'comfyui', model: 'trellis_2_int8_convrot.safetensors' },
   texture_model: { provider: 'comfyui', model: '' },
+  generate_sound: { provider: 'comfyui', model: 'stable_audio_3_small_sfx.safetensors' },
 };
 
 /**

@@ -105,6 +105,18 @@ export interface LinkedFile {
   path: string;
 }
 
+/** What the Sound Effects workflow made for one of an entity's sound effects. */
+export interface GeneratedSound {
+  /** The sound effect it is for, as in the entity's Sound effects list. */
+  name: string;
+  /** The description of the sound that the audio model gets. */
+  prompt?: string;
+  /** How long the sound should last. */
+  seconds?: number;
+  /** The generated sounds, as paths; the chosen one is used. */
+  files: Choice[];
+}
+
 /** The file types the generation workflows use, offered as suggestions in the Files lists. */
 export const FILE_TYPES = {
   all: ['Prompt', 'Concept', 'Cropped Concept'],
@@ -187,6 +199,8 @@ export interface Entity {
   conceptArt?: ConceptArtState;
   /** The 3D models made for this entity by the 3D Entities workflow, as paths; the chosen one is used. */
   models?: Choice[];
+  /** The sounds made for this entity's sound effects by the Sound Effects workflow. */
+  sounds?: GeneratedSound[];
   /** Files made for this entity, linked by the user (see LinkedFile). */
   files?: LinkedFile[];
 }
@@ -593,11 +607,11 @@ export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: 
   renameId(treeItems(doc, tree), id, newId);
   if (tree === 'events') { followEventIds(doc.quests, new Map([[id, newId]])); }
   // The entity's generated files move with it (the Game Design tab renames assets/<id>/), so
-  // the paths in its concept art and 3D models follow.
+  // the paths in its concept art, 3D models and sounds follow.
   const entity = tree === 'entities' && newId !== id ? doc.entities.find(e => e.id === newId) : undefined;
   if (!entity) { return; }
   const moved = (path: string) => path.startsWith(`assets/${id}/`) ? `assets/${newId}/${path.slice(`assets/${id}/`.length)}` : path;
-  for (const list of [entity.conceptArt?.conceptImages, entity.conceptArt?.tPoses, entity.models]) {
+  for (const list of [entity.conceptArt?.conceptImages, entity.conceptArt?.tPoses, entity.models, ...(entity.sounds ?? []).map(s => s.files)]) {
     for (const choice of list ?? []) { choice.value = moved(choice.value); }
   }
   // Linked files in that folder follow as well.
@@ -606,14 +620,14 @@ export function changeId(doc: DesignDocument, tree: TreeKey, id: string, newId: 
 
 /**
  * After a rename: an item that still has the placeholder ID it got when it was added (such as
- * "new-part-18") gets an ID made from its new name. An entity that has concept art or 3D models keeps its ID,
- * since its files are in assets/<id>/.
+ * "new-part-18") gets an ID made from its new name. An entity that has concept art, 3D models or sounds
+ * keeps its ID, * since its files are in assets/<id>/.
  */
 export function idFollowsName(doc: DesignDocument, tree: TreeKey, id: string): void {
   const items = treeItems(doc, tree);
   const item = items.find(i => i.id === id);
   if (!item || !isPlaceholderId(id)) { return; }
-  if (tree === 'entities' && ((item as Entity).conceptArt || (item as Entity).models)) { return; }
+  if (tree === 'entities' && ((item as Entity).conceptArt || (item as Entity).models || (item as Entity).sounds)) { return; }
   const base = slug(item.name);
   if (isPlaceholderId(base)) { return; }
   changeId(doc, tree, id, uniqueId(items.filter(i => i !== item), base));

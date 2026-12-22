@@ -178,7 +178,7 @@ export class HostedBackend implements Backend {
 /**
  * Type representing the names of the operations.
  */
-export type OperationName = 'draft_mechanics' | 'generate_level_description' | 'write_store_copy' | 'describe_entity' | 'import_design_document';
+export type OperationName = 'draft_mechanics' | 'generate_level_description' | 'write_store_copy' | 'describe_entity' | 'describe_sound' | 'import_design_document';
 
 /**
  * Array of operation names.
@@ -188,6 +188,7 @@ export const OPERATION_NAMES: OperationName[] = [
   'generate_level_description',
   'write_store_copy',
   'describe_entity',
+  'describe_sound',
   'import_design_document',
 ];
 
@@ -199,6 +200,7 @@ export const OPERATION_LABELS: Record<OperationName, string> = {
   generate_level_description: 'Generate level description',
   write_store_copy: 'Write store copy',
   describe_entity: 'Describe entity (concept art prompts)',
+  describe_sound: 'Describe sound effect (sound prompts)',
   import_design_document: 'Import design document',
 };
 
@@ -242,6 +244,7 @@ export const DEFAULT_OPERATION_SETTINGS: OperationSettings = {
   generate_level_description: { provider: 'ollama', model: 'qwen2.5-coder:14b' },
   write_store_copy: { provider: 'ollama', model: 'qwen2.5-coder:14b' },
   describe_entity: { provider: 'ollama', model: 'qwen2.5-coder:14b' },
+  describe_sound: { provider: 'ollama', model: 'qwen2.5-coder:14b' },
   import_design_document: { provider: 'ollama', model: 'qwen2.5-coder:14b' },
 };
 

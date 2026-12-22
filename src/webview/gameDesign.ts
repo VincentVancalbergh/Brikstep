@@ -585,6 +585,7 @@ function updateEntityEditor(doc: DesignDocument): void {
     parents.length > 0 ? `Inside ${parents.map(p => p.name).join(' / ')}` : 'Top level',
     art ? `Concept art: ${art.prompts.length} prompts, ${art.conceptImages.length} images, ${art.tPoses.length} T-poses` : '',
     entity.models ? `3D models: ${entity.models.length}` : '',
+    entity.sounds ? `Generated sounds: ${entity.sounds.reduce((sum, s) => sum + s.files.length, 0)}` : '',
   ].filter(Boolean).join(' · ');
   entityFiles.update(entity.files ?? [], fileTypesFor('entities', entity.visualType), missingFiles);
   entityMoves.replaceChildren(entityTree.moveButtons());

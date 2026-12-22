@@ -69,6 +69,7 @@ export function alignIds(reference: DesignDocument, imported: DesignDocument): D
   for (const entity of copy.entities) {
     delete entity.conceptArt;
     delete entity.models;
+    delete entity.sounds;
     entity.id = entityIds.get(entity.id)!;
   }
   for (const entity of copy.entities) {

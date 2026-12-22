@@ -40,7 +40,7 @@ The choices are made in the **AI models** tab, first in the Brikstep side bar be
 Local models run on hardware the user controls.
 
 - **Same machine or another machine:** local models can run on the same computer as Brikstep, or on another machine the user controls, such as an LM Studio server on the local network. Brikstep connects to that machine to run the model. Ollama is used to interact with the LLM.
-- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models tab lists each ComfyUI step (concept art, T-pose, 3D model, texturing) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
+- **Visual models run in ComfyUI:** image and 3D models, such as those in the Description-to-3D-model pipeline, are run using ComfyUI. Brikstep sends workflows to a ComfyUI server, on the same machine or another one, and collects the generated images and models. The AI models tab lists each ComfyUI step (concept art, T-pose, 3D model, texturing, sound effect) with ComfyUI as its only provider, since Ollama runs text models; the user picks the model file for each step from the files installed in ComfyUI's model folders, and Brikstep checks that the file exists before a step runs. The model dropdowns list every file in the step's ComfyUI folder. Links next to the image models open ComfyUI's web page and each step's model folder. A Start ComfyUI button starts ComfyUI on this computer in a VS Code terminal (it is disabled when the ComfyUI address points at another computer); Brikstep works out the start command from the installation folder (setting `brikstep.comfyuiFolder`, asked the first time and kept in the user's settings), or uses a custom command (`brikstep.comfyuiStartCommand`).
 - **Per-action model choice:** the user selects which local model handles each action (for example, drafting mechanics, generating level descriptions, or writing store copy), so different tasks can use different models.
 - **VRAM-aware suggestions:** Brikstep detects the available GPU memory and offers several model recommendations that fit it, so the user can pick a suitable model without researching hardware requirements first.
 - **Live load view:** Brikstep shows the current GPU load and which models will fit alongside it, so the user can judge whether a model fits the workload they expect during processing.
@@ -139,6 +139,8 @@ The document always uses the headings below, in this order. Lists are Markdown b
 ##### Crop                     (property: Area, as "x, y, width, height" in pixels)
 ##### T-poses                  (checklist of images; [x] marks the chosen T-pose)
 #### 3D models                 (checklist of links; [x] marks the chosen model; only once there are some)
+#### Generated sounds          (only once the Sound Effects workflow has been used)
+##### <sound effect name>      (properties: Prompt, Seconds; then a checklist of links, [x] marks the chosen sound)
 ## Events
 ### <event name>               (properties: ID, Parent, Trigger)
 ## Questchains
@@ -350,19 +352,20 @@ It works best on capes, skirts, dresses, banners and loose clothing. Sleeves, tr
 
 ## Custom ComfyUI workflows
 
-Every ComfyUI step (concept art, T-pose, 3D model, texturing) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
+Every ComfyUI step (concept art, T-pose, 3D model, texturing, sound effect) can use a workflow the user made in ComfyUI instead of the one that comes with Brikstep, so someone comfortable with ComfyUI can change how a step works: other models, several models chained together, extra clean-up nodes, even a language model inside the chain.
 
 1. **Start:** in the AI models tab, *Save it as a starting point…* saves a step's built-in workflow (with Brikstep's markers in place) as a file to drag into ComfyUI. A ComfyUI template works as well.
 2. **Mark the inputs:** Brikstep fills in the step's inputs before each run. In a text box, `{{prompt}}` is replaced by the entity's prompt. A node renamed (right-click, Title) to one of these is filled by Brikstep:
    - "Brikstep prompt": a text node gets the prompt,
    - "Brikstep image": a Load Image node gets the input picture,
    - "Brikstep mesh": a Load 3D node gets the 3D model,
-   - "Brikstep crop": an Image Crop node gets the rectangle drawn around the figure (T-pose only; without it the whole concept image is used).
+   - "Brikstep crop": an Image Crop node gets the rectangle drawn around the figure (T-pose only; without it the whole concept image is used),
+   - "Brikstep seconds": a node with a length, such as Empty Latent Audio, gets the number of seconds (sound effects only).
    Every `seed` and `noise_seed` gets a new random number, so each run gives a new option.
 3. **Export:** the workflow is saved with ComfyUI's *Workflow > Export (API)* (the normal Save writes a different format, which Brikstep recognises and explains). The file is best kept in the project, for example in a `comfyui/` folder, so it is tracked by Git.
 4. **Choose it:** *Use a custom workflow…* in the AI models tab picks the file for a step; it is stored as a path relative to the project in `brikstep.imageOperations`. Brikstep checks the file when it is chosen and before every run, and shows what is missing (for example a node that still needs its title). *Use the built-in workflow* goes back.
 
-Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for 3D models and texturing. A workflow for the 3D model step can also save a picture (Save Image), which becomes the model's preview; it sets its own number of faces and always gets the whole picture, without a crop. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
+Brikstep collects what the workflow's save nodes write: the saved image (Save Image) for concept art and T-poses, the saved 3D model (Save GLB) for 3D models and texturing, the saved sound (Save Audio) for sound effects. A workflow for the 3D model step can also save a picture (Save Image), which becomes the model's preview; it sets its own number of faces and always gets the whole picture, without a crop. When ComfyUI rejects a workflow, for example because a model file it names is not installed, the reason is shown as ComfyUI gives it.
 
 ## Rigging
 
@@ -414,7 +417,19 @@ The music defined for levels and areas can be generated with an audio generation
 
 ## Sound Effect Generation
 
-The sound effects defined for entities can be generated with an audio generation model (suggested Stable Audio Open, MMAudio or AudioX; Stable Audio 3.0 is to verify before use). Like the other pipelines, generation can be batched, and the generated files are stored in the GDD under the entity.
+The Sound Effects workflow makes the sounds named in the entities' Sound effects lists. Its tab shows the entity tree with, under each entity, a row per sound effect. The user ticks sound effects (an entity's box ticks all of its own, a group's box all those inside it) and runs each step for all of them at once.
+
+1. **Name to prompt:** a text model describes how each sound effect sounds and how long it lasts, from its name, the entity's description, what the entity is part of, and the game's genre and tone (the *Describe sound effect* operation in the AI models tab). Only empty prompts are written; every prompt and length can be typed or changed in the row.
+2. **Prompt to sound:** several sounds are made from each prompt with Stable Audio 3 Small SFX in ComfyUI, in a few seconds each.
+   - **Model files:** `stable_audio_3_small_sfx.safetensors` in ComfyUI's `models/checkpoints` and `t5gemma_b_b_ul2.safetensors` in `models/text_encoders`, both from [Comfy-Org/stable-audio-3](https://huggingface.co/Comfy-Org/stable-audio-3) (3.5 GB together).
+   - **Licence:** the model has the [Stability AI Community License](https://stability.ai/community-license-agreement): the user owns the sounds and may sell a game with them while earning less than 1 million US dollars a year, and has to register with Stability for commercial use. The text encoder falls under Google's Gemma terms. Read both before selling a game.
+   - **Length:** about the number of seconds asked for (1 to 60); a short sound such as a hit can end sooner.
+   - **Results:** each sound is saved as `assets/<entity id>/sound-<name>-<time>-<seed>.wav` and added to the design document as soon as it is ready. ComfyUI saves FLAC, which not every game engine reads, so Brikstep turns it into WAV (16 bits). Silence at the start and end is cut off, so the sound starts at once in the game; this can be turned off. Other file types from a custom workflow are kept as they are.
+3. **Selection:** each sound can be played in the tab. The first one is chosen by itself; the user can choose another or none. The implementation plan uses the chosen sounds.
+
+- **Adding sound effects:** a sound effect can be added to an entity in the tab. *Show entities without sound effects* shows the other entities too.
+- **Search:** as in the 3D Entities tab; it also looks in the names of the sound effects.
+- **Renamed or removed sound effects:** generated sounds belong to the name in the Sound effects list. When that name is changed or removed, its sounds stay in the document and the tab says that they are no longer in the list.
 
 ## Development Iteration
 

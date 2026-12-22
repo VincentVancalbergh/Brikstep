@@ -3,10 +3,11 @@
  * ComfyUI runs on http://127.0.0.1:8188 by default. It uses a 'workflow' which is a JSON graph
  * of numbered nodes where each input either holds a value or points at another node's output as [nodeId, outputIndex].
  *
- * Three workflows are defined here, all tested against the models in ComfyUI's models folder:
+ * Four workflows are defined here, all tested against the models in ComfyUI's models folder:
  *   - buildFluxWorkflow: text prompt -> concept art (FLUX.1 schnell, fp8),
  *   - buildTPoseWorkflow: concept art + crop -> T-pose reference on a white background (Qwen-Image-Edit 2509, fp8),
- *   - buildTrellisWorkflow: T-pose picture -> textured 3D model (Trellis.2).
+ *   - buildTrellisWorkflow: T-pose picture -> textured 3D model (Trellis.2),
+ *   - buildSoundWorkflow: text prompt -> sound effect (Stable Audio 3).
  */
 
 import { localFetch } from './localFetch';
@@ -156,11 +157,43 @@ export function buildTrellisWorkflow(imageName: string, seed: number, faces = DE
 }
 
 /**
+ * Stable Audio 3 stops up to a second before the end of the file and leaves the rest silent
+ * (measured: 3 seconds gives 1.9 seconds of sound, 4 gives 3). So one second more is asked for.
+ */
+const SOUND_EXTRA_SECONDS = 1;
+
+/** The last moments of a Stable Audio 3 file hold a faint tick of about 0.06 seconds, to be cut off. */
+export const SOUND_END_TICK_SECONDS = 0.1;
+
+/**
+ * Builds the sound effect workflow: Stable Audio 3 makes a stereo sound from a text prompt. It
+ * follows ComfyUI's own Stable Audio 3 template. Besides the checkpoint it needs the text encoder
+ * t5gemma_b_b_ul2.safetensors in ComfyUI's models/text_encoders folder.
+ * @param prompt - The description of the sound.
+ * @param seconds - About how long the sound lasts. The file is one second longer (see SOUND_EXTRA_SECONDS).
+ * @param seed - The random seed; different seeds give different sounds for the same prompt.
+ * @param model - The Stable Audio 3 file in ComfyUI's models/checkpoints folder.
+ */
+export function buildSoundWorkflow(prompt: string, seconds: number, seed: number, filenamePrefix = 'brikstep-sound',
+  model = 'stable_audio_3_small_sfx.safetensors'): Record<string, unknown> {
+  return {
+    '1': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } }, // Loads the model
+    '2': { class_type: 'CLIPLoader', inputs: { clip_name: 't5gemma_b_b_ul2.safetensors', type: 'stable_audio' } }, // Loads the model that reads the prompt
+    '3': { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text: prompt } }, // Encodes the prompt
+    '4': { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text: '' } }, // Empty negative prompt (not used at cfg 1)
+    '5': { class_type: 'EmptyLatentAudio', inputs: { seconds: Math.max(1, seconds) + SOUND_EXTRA_SECONDS, batch_size: 1 } }, // An empty sound of the wanted length
+    '6': { class_type: 'KSampler', inputs: { model: ['1', 0], positive: ['3', 0], negative: ['4', 0], latent_image: ['5', 0], seed, steps: 8, cfg: 1, sampler_name: 'lcm', scheduler: 'simple', denoise: 1 } }, // 8 steps, as this model is made for
+    '7': { class_type: 'VAEDecodeAudio', inputs: { samples: ['6', 0], vae: ['1', 2] } }, // Turns the result into sound
+    '8': { class_type: 'SaveAudio', inputs: { audio: ['7', 0], filename_prefix: filenamePrefix } }, // Saves a FLAC file, without loss
+  };
+}
+
+/**
  * A built-in workflow with Brikstep's markers in place, saved for the user as a starting point for a
  * custom workflow: open it in ComfyUI, change it, and save it with Export (API).
  * The prompt box holds {{prompt}}, and the nodes Brikstep fills are titled "Brikstep image" and so on.
  */
-export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tpose' | 'generate_model', model: string): ApiWorkflow {
+export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tpose' | 'generate_model' | 'generate_sound', model: string): ApiWorkflow {
   const titled = (graph: Record<string, unknown>, titles: Record<string, string>): ApiWorkflow => {
     const workflow = graph as ApiWorkflow;
     for (const [id, title] of Object.entries(titles)) { workflow[id]._meta = { title }; }
@@ -168,6 +201,9 @@ export function starterWorkflow(operation: 'generate_concept_art' | 'generate_tp
   };
   if (operation === 'generate_concept_art') {
     return titled(buildFluxWorkflow('{{prompt}}', 0, 768, 1024, 'brikstep-concept', model), { '2': INPUT_TITLES.prompt });
+  }
+  if (operation === 'generate_sound') {
+    return titled(buildSoundWorkflow('{{prompt}}', 3, 0, 'brikstep-sound', model), { '3': INPUT_TITLES.prompt, '5': INPUT_TITLES.seconds });
   }
   if (operation === 'generate_model') {
     return titled(buildTrellisWorkflow('example.png', 0, DEFAULT_MODEL_FACES, 'brikstep-model', model), { '10': INPUT_TITLES.image });

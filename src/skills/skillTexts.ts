@@ -178,7 +178,7 @@ Every character, enemy, item and object.
 - An entity inherits the mechanics of its parents and overrides one by giving it again.
 - \`#### Mechanics\` holds only \`- name: value\` bullets. Rules, phases, tables and other explanation of how an entity works go in its \`#### Description\`.
 - An optional \`#### Files\` after Mechanics (see Files below).
-- \`#### Concept art\` and, after it, \`#### 3D models\` are written by Brikstep's Concept art and 3D Entities workflows; see the brikstep-workflows skill before touching them.
+- \`#### Concept art\` and, after it, \`#### 3D models\` and \`#### Generated sounds\` are written by Brikstep's Concept art, 3D Entities and Sound Effects workflows; see the brikstep-workflows skill before touching them.
 
 ### An event
 
@@ -221,7 +221,7 @@ ${exampleDocument().trim()}
 - Any property other than the ones listed (put extra information in the description instead).
 - A mechanic or a level or UI property without \`name: value\`.
 - Text directly under \`## UI\`, \`## Levels\` or \`## Entities\`, or under a heading that only takes sub-headings.
-- More than one ticked \`[x]\` in one concept art list or among the 3D models.
+- More than one ticked \`[x]\` in one concept art list, among the 3D models or among the sounds of one sound effect.
 `;
 }
 
@@ -230,11 +230,11 @@ function workflowsSkill(): string {
   const imageSteps = Object.entries(IMAGE_OPERATION_LABELS).map(([key, label]) => {
     const io = IMAGE_STEP_IO[key as keyof typeof IMAGE_STEP_IO];
     const inputs = [...io.needs.map(i => `${i} (needed)`), ...io.optional.map(i => `${i} (optional)`)].join(', ');
-    return `- \`${key}\`, ${label}: fills in ${inputs}; makes ${io.produces === 'mesh' ? 'a 3D model (Save GLB node)' : 'an image (Save Image node)'}.`;
+    return `- \`${key}\`, ${label}: fills in ${inputs}; makes ${{ mesh: 'a 3D model (Save GLB node)', image: 'an image (Save Image node)', sound: 'a sound (Save Audio node)' }[io.produces]}.`;
   }).join('\n');
 
   return header('brikstep-workflows',
-    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results, 3D models, cloth meshes and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
+    "Help with the Brikstep workflows of a game project: building the game from its implementation plan (*.plan.md), the concept art pipeline's prompts and choices in a .gdd.md file, merge proposals from GDD Import (*.merge.json), custom ComfyUI workflows, texturing results, 3D models, cloth meshes, sound effects and Brikstep's AI model settings. Use when the user works with Brikstep and asks for help with any of these.") + `
 # Helping with the Brikstep workflows
 
 Brikstep is a VS Code extension that takes a game from a design document to assets. The design document (\`*.gdd.md\`) is the centre of everything; its format is described in the **brikstep-design-document** skill, which you must follow for every edit of a \`.gdd.md\` file. Brikstep itself runs the AI models and ComfyUI; your part is the text the user reviews and steers.
@@ -251,7 +251,7 @@ ${checkCommand('brikstep-workflows', 'path/to/game.import-2026-01-01-1200.merge.
 ## Files of a project
 
 - \`<game>.gdd.md\`: the design document.
-- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`model-<time>-<seed>.glb\` (a 3D model, with a preview picture of the same name next to it), \`textured-<time>-<seed>.glb\`, \`cloth-<time>.glb\` and \`.blend\` (single-layer cloth meshes from the 3D to cloth tab). Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
+- \`assets/<entity id>/\`: files Brikstep generated for an entity: \`concept-<time>-<seed>.png\`, \`tpose-<time>-<seed>.png\`, \`model-<time>-<seed>.glb\` (a 3D model, with a preview picture of the same name next to it), \`textured-<time>-<seed>.glb\`, \`cloth-<time>.glb\` and \`.blend\` (single-layer cloth meshes from the 3D to cloth tab), \`sound-<name>-<time>-<seed>.wav\`. Never rename or move them yourself: the design document refers to them by path. Brikstep renames the folder when the entity's ID is changed in the Game Design tab.
 - \`<game>.import-<date>-<time>.merge.json\`: merge proposals written by GDD Import.
 - \`comfyui/*.json\` (by convention): custom ComfyUI workflows.
 - \`.vscode/settings.json\`: Brikstep's AI model choices.
@@ -286,7 +286,8 @@ Per entity, the design document keeps the pipeline's results under \`#### Concep
 - **Crop** is the rectangle around the figure in the chosen concept image (x, y, width, height in whole pixels); the T-pose step starts from it.
 - To offer an existing picture or prompt to the pipeline, link it under the entity's \`#### Files\` with the type Concept, Cropped Concept, T-Pose or Prompt (a text file holding the prompt); the Concept art tab then offers it as an option.
 - The 3D Entities tab makes 3D models from the chosen T-pose. They are listed under the entity's own heading \`#### 3D models\`, after its concept art, as links: \`- [x] [Model 1](assets/knight/model-1734000001000-9.glb)\`. The same rules hold: at most one is ticked, and paths are never invented or edited.
-- A good prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
+- The Sound Effects tab makes sounds for the names in an entity's \`#### Sound effects\` list. They are under \`#### Generated sounds\`, the entity's last heading, with a \`##### <name>\` for each sound effect (the same name as in the list): \`- **Prompt:** ...\` (what is heard, on one line), \`- **Seconds:** 2\`, and then the sounds as \`- [x] [Sound 1](assets/knight/sound-jump-1734000001000-9.wav)\`. You can help by writing prompts; the same rules hold for the files. When you rename a sound effect in the list, rename its \`#####\` heading too.
+- A good image prompt describes one figure, full body, on a plain background, with the entity's visual hints, and leaves out game mechanics.
 
 ## Implementation plan (building the game)
 
@@ -325,9 +326,9 @@ GDD Import does not change the design document directly. It writes a merge propo
 Each ComfyUI step can run a workflow the user made in ComfyUI instead of Brikstep's built-in one. It must be saved with ComfyUI's **Workflow > Export (API)**, which writes \`{ "<node id>": { "class_type": ..., "inputs": {...}, "_meta": { "title": ... } } }\`. Brikstep fills in the inputs before each run:
 
 - \`{{prompt}}\`, \`{{image}}\` or \`{{mesh}}\` inside a text input is replaced by the value.
-- A node titled ${Object.values(INPUT_TITLES).map(t => `"${t}"`).join(', ')} gets the prompt, the input image, the 3D model, or the crop rectangle (x, y, width, height).
+- A node titled ${Object.values(INPUT_TITLES).map(t => `"${t}"`).join(', ')} gets the prompt, the input image, the 3D model, the crop rectangle (x, y, width, height), or the length of the sound in seconds.
 - Every \`seed\` and \`noise_seed\` input gets a new random number per run.
-- The result is what the workflow's Save Image (images) or Save GLB (3D models) node writes.
+- The result is what the workflow's Save Image (images), Save GLB (3D models) or Save Audio (sounds) node writes.
 
 The steps:
 

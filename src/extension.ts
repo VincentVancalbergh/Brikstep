@@ -8,6 +8,7 @@
  *   - workflows/gameDesignEditor.ts  the Game Design tab (an editor for `*.gdd.md` files)
  *   - workflows/conceptArtPanel.ts   the Concept art tab
  *   - workflows/entities3dPanel.ts   the 3D Entities tab
+ *   - workflows/soundEffectsPanel.ts the Sound Effects tab
  *   - workflows/texturingPanel.ts    the Texturing tab
  *   - workflows/clothPanel.ts        the 3D to cloth tab
  *   - workflows/development.ts       the Development menu (the implementation plan)
@@ -25,6 +26,7 @@ import { ConceptArtPanel } from './workflows/conceptArtPanel';
 import { Entities3dPanel } from './workflows/entities3dPanel';
 import { TexturingPanel } from './workflows/texturingPanel';
 import { ClothPanel } from './workflows/clothPanel';
+import { SoundEffectsPanel } from './workflows/soundEffectsPanel';
 import { plannedHtml } from './workflows/webviewHtml';
 import { GAME_DESIGN_VIEW_TYPE, chooseDesignDocument, createDesignDocument, openInGameDesign } from './gddFile';
 import { output, reportError } from './report';
@@ -76,6 +78,8 @@ export function activate(context: vscode.ExtensionContext): void {
         return TexturingPanel.show(extensionUri);
       case 'cloth':
         return ClothPanel.show(extensionUri);
+      case 'soundEffects':
+        return SoundEffectsPanel.show(extensionUri);
       case 'development':
         return showDevelopmentMenu();
     }

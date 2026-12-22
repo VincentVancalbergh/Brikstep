@@ -1,5 +1,5 @@
 /**
- * Running a ComfyUI step (concept art, T-pose, 3D model, texturing) with either the workflow built into
+ * Running a ComfyUI step (concept art, T-pose, 3D model, texturing, sound) with either the workflow built into
  * Brikstep or the user's own custom workflow, and the actions of the AI models tab that choose
  * between them.
  */
@@ -7,7 +7,7 @@
 import * as vscode from 'vscode';
 import { ComfyClient, starterWorkflow } from '../ai/comfyui';
 import {
-  ApiWorkflow, ComfyFileRef, fillWorkflow, pickResult, WorkflowValues, IMAGE_EXTENSIONS, MESH_EXTENSIONS,
+  ApiWorkflow, ComfyFileRef, fillWorkflow, pickResult, WorkflowValues, IMAGE_EXTENSIONS, MESH_EXTENSIONS, SOUND_EXTENSIONS,
 } from '../ai/customWorkflow';
 import { IMAGE_MODEL_KIND, IMAGE_OPERATION_LABELS, IMAGE_OPERATION_NAMES, IMAGE_STEP_IO, ImageOperationName } from '../ai/imageOperations';
 import { ComfyError } from '../errors';
@@ -68,12 +68,15 @@ export async function runStepFiles(comfy: ComfyClient, step: PreparedStep, value
   const promptId = await comfy.queue(graph);
   const files = await comfy.waitForFiles(promptId, timeoutMs);
   const produces = IMAGE_STEP_IO[step.operation].produces;
-  const result = pickResult(files, produces === 'mesh' ? MESH_EXTENSIONS : IMAGE_EXTENSIONS);
+  const expected = {
+    mesh: { extensions: MESH_EXTENSIONS, missing: 'saved no 3D model. Add a Save GLB node at its end.' },
+    sound: { extensions: SOUND_EXTENSIONS, missing: 'saved no sound. Add a Save Audio node at its end.' },
+    image: { extensions: IMAGE_EXTENSIONS, missing: 'saved no image. Add a Save Image node at its end.' },
+  }[produces];
+  const result = pickResult(files, expected.extensions);
   if (!result) {
     const where = step.custom ? `The workflow ${step.custom.path}` : 'The workflow';
-    throw new ComfyError(produces === 'mesh'
-      ? `${where} saved no 3D model. Add a Save GLB node at its end.`
-      : `${where} saved no image. Add a Save Image node at its end.`,
+    throw new ComfyError(`${where} ${expected.missing}`,
       `Files it produced: ${files.map(f => f.filename).join(', ') || '(none)'}`);
   }
   return { result, files };
@@ -116,7 +119,7 @@ export async function saveStarterWorkflow(operation: string): Promise<void> {
   }
   const folder = projectFolder();
   const target = await vscode.window.showSaveDialog({
-    defaultUri: folder ? vscode.Uri.joinPath(folder, 'comfyui', `${{ generate_concept_art: 'concept-art', generate_tpose: 'tpose', generate_model: '3d-model' }[op]}.json`) : undefined,
+    defaultUri: folder ? vscode.Uri.joinPath(folder, 'comfyui', `${{ generate_concept_art: 'concept-art', generate_tpose: 'tpose', generate_model: '3d-model', generate_sound: 'sound-effect' }[op]}.json`) : undefined,
     filters: { 'ComfyUI workflow (API format)': ['json'] },
     saveLabel: 'Save starting point',
     title: `Save the built-in "${IMAGE_OPERATION_LABELS[op]}" workflow as a starting point`,

@@ -42,8 +42,8 @@ export const WORKFLOWS: Workflow[] = [
     description: 'From level and area descriptions to playable layouts, with a director model and a builder model.' },
   { id: 'music', label: 'Music', icon: 'unmute', built: false,
     description: 'Music for levels and areas, generated in batches with an audio generation model.' },
-  { id: 'soundEffects', label: 'Sound Effects', icon: 'megaphone', built: false,
-    description: 'Sound effects for entities, generated in batches with an audio generation model.' },
+  { id: 'soundEffects', label: 'Sound Effects', icon: 'megaphone', built: true,
+    description: 'From an entity\'s sound effects list to sounds made with Stable Audio, choosing between generated sounds.' },
   { id: 'development', label: 'Development', icon: 'code', built: true,
     description: 'Building the game itself in playable increments, from an implementation plan of small tasks, with placeholder assets until the pipelines provide real ones.' },
 ];

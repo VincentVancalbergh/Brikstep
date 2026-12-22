@@ -326,6 +326,60 @@ export type Entities3dFromWebview =
   | { type: 'openFile'; path: string }
   | { type: 'revealFile'; path: string };
 
+// ----- Sound Effects tab -----
+
+/** A generated sound, as the Sound Effects tab shows it. */
+export interface SoundView {
+  /** Its location, as stored in the design document. */
+  path: string;
+  /** The webview address, to play it. */
+  uri: string;
+  chosen: boolean;
+  /** True when the file is gone. */
+  missing: boolean;
+}
+
+/** One sound effect of an entity, such as "footsteps". */
+export interface SoundEffectView {
+  name: string;
+  /** False when it is no longer in the entity's Sound effects list, but still has generated sounds. */
+  listed: boolean;
+  prompt: string;
+  seconds: number;
+  sounds: SoundView[];
+}
+
+export interface SoundEntityView {
+  id: string;
+  name: string;
+  description: string;
+  effects: SoundEffectView[];
+}
+
+/** Names one sound effect of one entity. */
+export interface SoundEffectRef { entityId: string; name: string }
+
+export type SoundEffectsToWebview =
+  /** entities: every entity, also those without sound effects. tree: the same ones, for the search box. */
+  | { type: 'state'; documentName: string; entities: SoundEntityView[]; tree: SearchItem[]; running: boolean }
+  | { type: 'noDocument'; message: string }
+  | { type: 'status'; status: Status | null };
+
+export type SoundEffectsFromWebview =
+  | { type: 'ready' }
+  | { type: 'chooseDocument' }
+  | { type: 'openGameDesign' }
+  /** Let the text model write the prompts that are still empty. */
+  | { type: 'writePrompts'; effects: SoundEffectRef[] }
+  /** Make `count` sounds for every listed sound effect; `trim` cuts off silence at both ends. */
+  | { type: 'run'; effects: SoundEffectRef[]; count: number; trim: boolean }
+  | ({ type: 'editPrompt'; value: string } & SoundEffectRef)
+  | ({ type: 'editSeconds'; value: number } & SoundEffectRef)
+  | { type: 'addEffect'; entityId: string; name: string }
+  /** Choose a sound, or with `on` false unselect it. */
+  | ({ type: 'choose'; path: string; on: boolean } & SoundEffectRef)
+  | { type: 'revealFile'; path: string };
+
 // ----- Texturing tab -----
 
 /** A file the Texturing tab offers: a 3D model, a reference image, or a result. */

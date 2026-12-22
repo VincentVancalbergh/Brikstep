@@ -16,7 +16,7 @@
  */
 
 import {
-  DesignDocument, Level, UiElement, GameEvent, Quest, Entity, Choice, ConceptArtState, CropArea, LinkedFile,
+  DesignDocument, Level, UiElement, GameEvent, Quest, Entity, Choice, ConceptArtState, CropArea, LinkedFile, GeneratedSound,
   createEmptyDesign, uiFromLists, VISUAL_TYPES, VisualType,
 } from '../model/designDocument';
 import { uniqueId, wouldLoop } from '../model/tree';
@@ -36,6 +36,7 @@ const ENTITY_HEADINGS = {
   files: 'Files',
   conceptArt: 'Concept art',
   models: '3D models',
+  sounds: 'Generated sounds',
 };
 
 /**
@@ -333,6 +334,16 @@ function writeEntity(out: string[], e: Entity): void {
   if (e.models && e.models.length > 0) {
     out.push(`#### ${ENTITY_HEADINGS.models}`, '');
     writeChoices(out, e.models, i => `Model ${i + 1}`, true);
+  }
+  if (e.sounds && e.sounds.length > 0) {
+    out.push(`#### ${ENTITY_HEADINGS.sounds}`, '');
+    for (const sound of e.sounds) {
+      out.push(`##### ${oneLine(sound.name)}`, '');
+      if (sound.prompt) { out.push(property('Prompt', sound.prompt)); }
+      if (sound.seconds !== undefined) { out.push(property('Seconds', String(sound.seconds))); }
+      if (sound.prompt || sound.seconds !== undefined) { out.push(''); }
+      writeChoices(out, sound.files, i => `Sound ${i + 1}`, true);
+    }
   }
 }
 
@@ -641,7 +652,7 @@ function readEntity(node: Node): Entity {
   for (const child of node.children) {
     const key = (Object.keys(ENTITY_HEADINGS) as (keyof typeof ENTITY_HEADINGS)[]).find(k => same(ENTITY_HEADINGS[k], child.title));
     if (!key) { throw new GddParseError(`Unknown heading "${child.title}" under the entity "${node.title}"`, child.line); }
-    if (key !== 'conceptArt') { expectNoChildren(child); }
+    if (key !== 'conceptArt' && key !== 'sounds') { expectNoChildren(child); }
     switch (key) {
       case 'description': entity.description = readText(child); break;
       case 'visualHints': entity.visualHints = readList(child); break;
@@ -651,6 +662,7 @@ function readEntity(node: Node): Entity {
       case 'files': { const files = readFiles(child); if (files.length > 0) { entity.files = files; } break; }
       case 'conceptArt': entity.conceptArt = readConceptArt(child); break;
       case 'models': { const models = readChoices(child, 'link'); if (models.length > 0) { entity.models = models; } break; }
+      case 'sounds': { const sounds = readSounds(child); if (sounds.length > 0) { entity.sounds = sounds; } break; }
     }
   }
   return entity;
@@ -703,8 +715,30 @@ function readConceptArt(node: Node): ConceptArtState {
   return state;
 }
 
+/** The generated sounds of an entity: a heading per sound effect, with its properties and a checklist of files. */
+function readSounds(node: Node): GeneratedSound[] {
+  expectNoText(node, 'under "Generated sounds"');
+  const sounds: GeneratedSound[] = [];
+  for (const child of node.children) {
+    expectNoChildren(child);
+    if (sounds.some(s => same(s.name, child.title))) { throw new GddParseError(`"${child.title}" is there twice under "${node.title}"`, child.line); }
+    // The properties and the checklist share one body, so split it: a checklist item starts with "- [".
+    const isChoice = (text: string) => /^\s*[-*+]\s+\[/.test(text);
+    const props = readProperties({ ...child, body: child.body.filter(l => !isChoice(l.text)) }, ['Prompt', 'Seconds']);
+    const sound: GeneratedSound = { name: child.title, files: readChoices({ ...child, body: child.body.filter(l => isChoice(l.text)) }, 'link') };
+    if (props.get('Prompt')) { sound.prompt = props.get('Prompt'); }
+    const seconds = props.get('Seconds');
+    if (seconds) {
+      if (!/^\d+(\.\d+)?$/.test(seconds)) { throw new GddParseError(`Seconds must be a number, got "${seconds}" under "${child.title}"`, child.line); }
+      sound.seconds = Number(seconds);
+    }
+    sounds.push(sound);
+  }
+  return sounds;
+}
+
 /**
- * A checklist of options. For images each item must be a Markdown image, and for links (3D models)
+ * A checklist of options. For images each item must be a Markdown image, and for links (3D models, sounds)
  * a Markdown link; the path is the value.
  */
 function readChoices(node: Node, kind: 'text' | 'image' | 'link'): Choice[] {

@@ -12,9 +12,10 @@
  *       "Brikstep image"   a Load Image node: the input picture (uploaded to ComfyUI first)
  *       "Brikstep mesh"    a Load 3D node: the 3D model (uploaded to ComfyUI first)
  *       "Brikstep crop"    an Image Crop node: the rectangle drawn around the figure
+ *       "Brikstep seconds" a node with the length of a sound, such as Empty Latent Audio
  *
  * Every "seed" or "noise_seed" setting gets a new random number, so each run gives a new option.
- * Brikstep collects what the workflow's save nodes (Save Image, Save GLB) write.
+ * Brikstep collects what the workflow's save nodes (Save Image, Save GLB, Save Audio) write.
  *
  * This file does not import VS Code, so it is unit tested.
  */
@@ -31,7 +32,7 @@ export interface ApiNode {
 export type ApiWorkflow = Record<string, ApiNode>;
 
 /** The values Brikstep can put into a workflow. */
-export type WorkflowInput = 'prompt' | 'image' | 'mesh' | 'crop';
+export type WorkflowInput = 'prompt' | 'image' | 'mesh' | 'crop' | 'seconds';
 
 /** What the user writes in a node's title to mark it, per input. */
 export const INPUT_TITLES: Record<WorkflowInput, string> = {
@@ -39,10 +40,11 @@ export const INPUT_TITLES: Record<WorkflowInput, string> = {
   image: 'Brikstep image',
   mesh: 'Brikstep mesh',
   crop: 'Brikstep crop',
+  seconds: 'Brikstep seconds',
 };
 
 /** For a titled node: which of its settings receives the value, tried in this order. */
-const TITLED_INPUT_NAMES: Record<Exclude<WorkflowInput, 'crop'>, string[]> = {
+const TITLED_INPUT_NAMES: Record<'prompt' | 'image' | 'mesh', string[]> = {
   prompt: ['text', 'prompt', 'value', 'string', 'text_g'],
   image: ['image'],
   mesh: ['model_file', 'mesh', 'file', 'path'],
@@ -58,6 +60,8 @@ export interface WorkflowValues {
   /** The name ComfyUI gave the uploaded 3D model, such as "3d/brikstep-hero.glb". */
   mesh?: string;
   crop?: Crop;
+  /** How long a sound should last. */
+  seconds?: number;
 }
 
 /**
@@ -122,6 +126,7 @@ export function howToMark(input: WorkflowInput): string {
     case 'image': return 'title the Load Image node that reads the input picture "Brikstep image"';
     case 'mesh': return 'title the Load 3D node that reads the model "Brikstep mesh"';
     case 'crop': return 'title an Image Crop node "Brikstep crop"';
+    case 'seconds': return 'title the node that sets the length of the sound "Brikstep seconds"';
   }
 }
 
@@ -173,6 +178,12 @@ export function fillWorkflow(workflow: ApiWorkflow, values: WorkflowValues, seed
         if (key in node.inputs) { node.inputs[key] = Math.round(values.crop[key]); }
       }
     }
+    if (title === INPUT_TITLES.seconds.toLowerCase() && values.seconds !== undefined) {
+      const name = ['seconds', 'duration', 'value'].find(n => typeof node.inputs[n] === 'number');
+      if (!name) { throw new ComfyError(`The node "${node._meta?.title}" (${node.class_type}, node ${id}) has no setting for a number of seconds. Use an Empty Latent Audio node for it.`); }
+      // Some nodes only take whole numbers; rounding up never makes the sound too short.
+      node.inputs[name] = node.class_type.startsWith('PrimitiveInt') ? Math.ceil(values.seconds) : values.seconds;
+    }
   }
   return filled;
 }
@@ -187,6 +198,7 @@ export interface ComfyFileRef {
 
 export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'];
 export const MESH_EXTENSIONS = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'];
+export const SOUND_EXTENSIONS = ['.flac', '.wav', '.mp3', '.ogg', '.opus'];
 
 /**
  * Picks the result of a run from everything its nodes produced: the first saved file with one of
@@ -201,7 +213,7 @@ export function pickResult(files: ComfyFileRef[], extensions: string[]): ComfyFi
 export function filesInOutputs(outputs: Record<string, Record<string, unknown>> | undefined): ComfyFileRef[] {
   const files: ComfyFileRef[] = [];
   for (const output of Object.values(outputs ?? {})) {
-    // Save Image lists its files under "images", Save GLB under "3d"; other nodes use other names.
+    // Save Image lists its files under "images", Save GLB under "3d", Save Audio under "audio"; other nodes use other names.
     for (const list of Object.values(output)) {
       if (!Array.isArray(list)) { continue; }
       for (const item of list) {
