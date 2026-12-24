@@ -54,6 +54,33 @@ export function chosenValue(list: Choice[] | undefined): string | undefined {
   return list?.find(c => c.chosen)?.value;
 }
 
+/** The prompt the next steps use: what the user typed or edited, or else the chosen option. */
+export function promptOf(entity: Entity | undefined): string | undefined {
+  return entity?.conceptArt?.prompt ?? chosenValue(entity?.conceptArt?.prompts);
+}
+
+/**
+ * Stores the text of the prompt box. The options stay as they are, so an edited option can be
+ * chosen again. An empty box means no prompt, so nothing stays chosen either.
+ */
+export function setPrompt(entity: Entity, text: string): void {
+  const value = text.trim().replace(/\s*\n\s*/g, ' ');
+  if (!value && !entity.conceptArt) { return; }
+  const state = ensureState(entity);
+  delete state.prompt;
+  if (!value) {
+    state.prompts.forEach(c => { c.chosen = false; });
+  } else if (value !== chosenValue(state.prompts)) {
+    state.prompt = value;
+  }
+}
+
+/** Adds a generated prompt. It is only chosen by itself when the entity has no prompt yet. */
+export function addPrompt(entity: Entity, value: string): void {
+  const chosen = !promptOf(entity);
+  ensureState(entity).prompts.push({ value, chosen });
+}
+
 /**
  * Picking a different concept image invalidates the crop, which was drawn on the old image.
  * This sets the chosen image and clears the crop when the choice changed.
@@ -147,10 +174,16 @@ export function chooseOption(entity: Entity, step: GeneratedStep, index: number,
   } else {
     choose(state[step], stored);
   }
+  if (step === 'prompts' && state.prompt) {
+    // The chosen option replaces the text in the prompt box. Keep that text as an option, so it is not lost.
+    if (!options.some(o => o.value === state.prompt)) { state.prompts.push({ value: state.prompt, chosen: false }); }
+    delete state.prompt;
+  }
 }
 
 /**
- * Undoes choosing option `index` of stepOptions, so nothing is chosen in this step. A linked file
+ * Undoes choosing option `index` of stepOptions, so nothing is chosen in this step (a prompt the
+ * user typed or edited stays). A linked file
  * is only stored because it was chosen, so it leaves the results (it stays an option through the
  * Files list). The crop goes with the concept image it was drawn on.
  */
@@ -178,7 +211,7 @@ export function notReadyReason(entity: Entity, step: GeneratedStep): string | un
     case 'prompts':
       return entity.description.trim() || entity.visualHints.length > 0 ? undefined : 'Needs a description or visual hints';
     case 'conceptImages':
-      return chosenValue(s?.prompts) ? undefined : 'Needs a chosen prompt';
+      return promptOf(entity) ? undefined : 'Needs a prompt';
     case 'tPoses':
       if (!chosenValue(s?.conceptImages)) { return 'Needs a chosen concept image'; }
       return s?.crop ? undefined : 'Needs a crop around the figure';

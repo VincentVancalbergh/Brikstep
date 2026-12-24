@@ -23,8 +23,8 @@ let entities: ConceptEntityView[] = [];
 let running = false;
 
 const STEPS: { id: ConceptStepId | 'crop'; label: string; hint: string }[] = [
-  { id: 'prompts', label: '1. Prompt', hint: 'A text model writes an image prompt from the description. Click a prompt to choose it, double-click to edit it.' },
-  { id: 'conceptImages', label: '2. Concept art', hint: 'FLUX (in ComfyUI) draws concept art from the chosen prompt. Click an image to see it large.' },
+  { id: 'prompts', label: '1. Prompt', hint: 'A text model writes an image prompt from the description. Click a prompt to copy it into the box, where you can edit it. You can also type your own prompt there.' },
+  { id: 'conceptImages', label: '2. Concept art', hint: 'FLUX (in ComfyUI) draws concept art from the text in the prompt box. Click an image to see it large.' },
   { id: 'crop', label: '3. Crop', hint: 'Select the figure in the chosen concept image.' },
   { id: 'tPoses', label: '4. T-pose', hint: 'Qwen-Image-Edit (in ComfyUI) redraws the cropped figure in a T-pose. This takes a few minutes per image.' },
 ];
@@ -112,11 +112,15 @@ for (const event of ['pointerup', 'pointercancel']) {
   }), true);
 }
 
+// Leaving a text box shows what changed while the user was typing in it.
+tbody.addEventListener('focusout', () => setTimeout(() => { if (redrawLater) { render(); } }));
+
 /** Redraws the table rows. Skipped while a text is being edited, so the text being typed survives. */
 function render(): void {
   if (pressing) { redrawLater = true; return; }
+  // Leaving the text box redraws (see below).
+  if (tbody.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement) { redrawLater = true; return; }
   redrawLater = false;
-  if (tbody.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement) { return; }
   table.hidden = entities.length === 0;
   emptyMessage.replaceChildren(entities.length === 0 ? h('p', { class: 'hint', text: 'There are no entities. Add them in the Game Design tab first.' }) : '');
   selectAll.checked = entities.length > 0 && entities.every(e => selected.has(e.id));
@@ -141,12 +145,9 @@ function renderRow(entity: ConceptEntityView): HTMLElement {
   );
 }
 
-/**
- * Replaces `shown` by a text box. Leaving the box saves, and so does Enter (or Ctrl+Enter when
- * `multiline`, where Enter starts a new line); Escape cancels.
- */
-function editText(shown: HTMLElement, value: string, label: string, multiline: boolean, save: (text: string) => void): void {
-  const editor = h('textarea', { attrs: { rows: multiline ? '6' : '4', 'aria-label': label } });
+/** Replaces `shown` by a text box. Leaving the box saves, and so does Ctrl+Enter; Escape cancels. */
+function editText(shown: HTMLElement, value: string, label: string, save: (text: string) => void): void {
+  const editor = h('textarea', { attrs: { rows: '6', 'aria-label': label } });
   editor.value = value;
   let done = false;
   const finish = (keep: boolean) => {
@@ -157,7 +158,7 @@ function editText(shown: HTMLElement, value: string, label: string, multiline: b
     render();   // shows what changed elsewhere in the meantime
   };
   editor.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (multiline ? e.ctrlKey || e.metaKey : !e.shiftKey)) { e.preventDefault(); finish(true); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); }
     if (e.key === 'Escape') { finish(false); }
   });
   editor.addEventListener('blur', () => finish(true));
@@ -170,7 +171,7 @@ function renderDescription(entity: ConceptEntityView): HTMLElement {
   const text = entity.description;
   const button = h('button', { class: `description${text ? '' : ' empty'}`, title: 'Click to edit the description. Ctrl+Enter saves, Escape cancels',
     text: !text ? 'Add a description…' : text.length > 120 ? `${text.slice(0, 120)}…` : text });
-  button.addEventListener('click', () => editText(button, text, `Description of ${entity.name}`, true, value => {
+  button.addEventListener('click', () => editText(button, text, `Description of ${entity.name}`, value => {
     entity.description = value.trim();   // shown at once; the document follows
     send({ type: 'editDescription', entityId: entity.id, value });
   }));
@@ -182,18 +183,28 @@ function waiting(entity: ConceptEntityView, step: ConceptStepId): HTMLElement {
   return h('div', { class: 'waiting', text: entity.notReady[step] ?? 'Not run yet' });
 }
 
+/** The prompt options, and under them the box with the prompt that is used, which can always be edited. */
 function renderPrompts(entity: ConceptEntityView): HTMLElement {
-  if (entity.prompts.length === 0) { return waiting(entity, 'prompts'); }
-  return h('div', {}, ...entity.prompts.map((prompt, index) => {
+  const chosen = entity.prompts.find(p => p.chosen);
+  const edited = entity.prompt !== '' && entity.prompt !== chosen?.value;
+  const options = entity.prompts.map((prompt, index) => {
     const option = h('button', { class: `prompt-option${prompt.chosen ? ' chosen' : ''}`, text: prompt.value,
-      title: prompt.linked ? `From the linked file ${prompt.linked}. Click to choose, double-click to edit` : 'Click to choose, double-click to edit' });
+      title: `${prompt.linked ? `From the linked file ${prompt.linked}. ` : ''}Click to copy it into the box below` });
     if (prompt.linked) { option.prepend(h('span', { class: 'linked-badge', text: 'linked' }), ' '); }
-    option.addEventListener('click', () => { if (!prompt.chosen) { send({ type: 'choose', entityId: entity.id, step: 'prompts', index }); } });
-    option.addEventListener('dblclick', () => editText(option, prompt.value, `Prompt ${index + 1} of ${entity.name}`, false,
-      value => send({ type: 'editPrompt', entityId: entity.id, index, value })));
+    // Clicking the chosen prompt again brings back its text after editing.
+    option.addEventListener('click', () => { if (!prompt.chosen || edited) { send({ type: 'choose', entityId: entity.id, step: 'prompts', index }); } });
     if (!prompt.chosen) { return option; }
     return h('div', {}, option, h('button', { class: 'link small', text: 'Unselect', on: { click: () => send({ type: 'unchoose', entityId: entity.id, step: 'prompts', index }) } }));
-  }));
+  });
+  const box = h('textarea', { class: 'prompt-box', attrs: { rows: '5', 'aria-label': `Prompt of ${entity.name}`,
+    placeholder: entity.prompts.length > 0 ? 'Click a prompt above, or type your own.' : 'Type a prompt, or press Run to have one written.' } });
+  box.value = entity.prompt;
+  box.addEventListener('change', () => {
+    entity.prompt = box.value.trim();   // shown at once; the document follows
+    send({ type: 'editPrompt', entityId: entity.id, value: box.value });
+  });
+  return h('div', {}, ...options, box,
+    edited && chosen ? h('div', { class: 'hint', text: 'Edited: this text is used, not the prompt chosen above.' }) : null);
 }
 
 function renderImages(entity: ConceptEntityView, step: 'conceptImages' | 'tPoses', images: ImageChoice[]): HTMLElement {

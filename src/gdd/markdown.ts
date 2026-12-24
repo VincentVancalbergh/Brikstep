@@ -321,6 +321,7 @@ function writeEntity(out: string[], e: Entity): void {
     const c = e.conceptArt;
     out.push(`#### ${ENTITY_HEADINGS.conceptArt}`, '');
     out.push(`##### ${CONCEPT_HEADINGS.prompts}`, '');
+    if (c.prompt) { out.push(property('Prompt', c.prompt), ''); }
     writeChoices(out, c.prompts, () => undefined);
     out.push(`##### ${CONCEPT_HEADINGS.conceptImages}`, '');
     writeChoices(out, c.conceptImages, i => `Concept ${i + 1}`);
@@ -700,7 +701,11 @@ function readConceptArt(node: Node): ConceptArtState {
   for (const child of node.children) {
     expectNoChildren(child);
     if (same(child.title, CONCEPT_HEADINGS.prompts)) {
-      state.prompts = readChoices(child, 'text');
+      // The user's own prompt is a property, before the checklist of options.
+      const isOwn = (text: string) => /^\s*[-*+]\s+\*\*Prompt:\*\*/i.test(text);
+      const own = readProperties({ ...child, body: child.body.filter(l => isOwn(l.text)) }, ['Prompt']).get('Prompt');
+      if (own) { state.prompt = own; }
+      state.prompts = readChoices({ ...child, body: child.body.filter(l => !isOwn(l.text)) }, 'text');
     } else if (same(child.title, CONCEPT_HEADINGS.conceptImages)) {
       state.conceptImages = readChoices(child, 'image');
     } else if (same(child.title, CONCEPT_HEADINGS.tPoses)) {

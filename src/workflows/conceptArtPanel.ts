@@ -22,7 +22,7 @@ import { ConceptFromWebview, ConceptToWebview, ConceptEntityView, ConceptStepId,
 import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
 import {
-  ensureState, addChoice, chosenValue, setCrop, notReadyReason,
+  ensureState, addChoice, addPrompt, setPrompt, promptOf, chosenValue, setCrop, notReadyReason,
   buildPromptRequest, cleanPrompt, CONCEPT_STEPS, stepOptions, chooseOption, unchooseOption, linkedFilesOf, LINKED_TYPES, StepOption,
 } from '../pipeline/conceptArt';
 import { fullPath } from '../linkedFiles';
@@ -176,6 +176,7 @@ export class ConceptArtPanel {
       description: e.description,
       visualType: e.visualType,
       prompts: stepOptions(e, 'prompts', this.promptTexts).map(o => ({ value: o.value, chosen: o.chosen, linked: label(o) })),
+      prompt: promptOf(e) ?? '',
       conceptImages: stepOptions(e, 'conceptImages').map(withUri),
       crop: e.conceptArt?.crop,
       tPoses: stepOptions(e, 'tPoses').map(withUri),
@@ -218,10 +219,7 @@ export class ConceptArtPanel {
           await this.change(message.entityId, e => setCrop(ensureState(e), message.crop));
           break;
         case 'editPrompt':
-          await this.change(message.entityId, e => {
-            const prompt = ensureState(e).prompts[message.index];
-            if (prompt && message.value.trim()) { prompt.value = message.value.trim().replace(/\s*\n\s*/g, ' '); }
-          });
+          await this.change(message.entityId, e => setPrompt(e, message.value));
           break;
       }
     } catch (error) {
@@ -232,7 +230,10 @@ export class ConceptArtPanel {
   /** Changes one entity in the document and saves it. */
   private async change(entityId: string, fn: (entity: Entity) => void): Promise<DesignDocument> {
     if (!this.document) { throw new Error('No design document is open.'); }
-    const change = changeDesign(this.document, d => fn(findEntity(d, entityId)), { save: true });
+    const document = this.document;
+    // One change at a time: a click on a prompt also saves the text box the user was typing in, and
+    // two changes at the same moment could overwrite each other.
+    const change = this.lastChange.then(() => changeDesign(document, d => fn(findEntity(d, entityId)), { save: true }));
     this.lastChange = change.catch(() => undefined);   // errors are reported by whoever asked for the change
     return change;
   }
@@ -327,13 +328,13 @@ export class ConceptArtPanel {
     const { design, entity } = this.currentEntity(entityId);
     // cleanPrompt throws on an unusable reply, so a failed answer is never stored.
     const prompt = cleanPrompt(await backend.generate(buildPromptRequest(entity, design)));
-    await this.change(entityId, e => addChoice(ensureState(e).prompts, prompt));
+    await this.change(entityId, e => addPrompt(e, prompt));
   }
 
   private async generateConceptImage(entityId: string, comfy: ComfyClient, step: PreparedStep): Promise<void> {
     const { entity } = this.currentEntity(entityId);
-    const prompt = chosenValue(entity.conceptArt?.prompts);
-    if (!prompt) { throw new Error(`${entity.name} has no chosen prompt.`); }
+    const prompt = promptOf(entity);
+    if (!prompt) { throw new Error(`${entity.name} has no prompt.`); }
     const seed = randomSeed();
     const result = await runStep(comfy, step, { prompt }, seed, () => buildFluxWorkflow(prompt, seed, 768, 1024, 'brikstep-concept', step.model));
     const path = await this.saveResult(comfy, result, entityId, `concept-${Date.now()}-${seed}`);
@@ -351,7 +352,7 @@ export class ConceptArtPanel {
     const uploaded = await comfy.uploadImage(Buffer.from(data), `brikstep-${entityId}-concept.png`);
     const seed = randomSeed();
     // A custom workflow also gets the chosen prompt, for workflows that use the description.
-    const values = { image: uploaded, crop, prompt: chosenValue(entity.conceptArt?.prompts) };
+    const values = { image: uploaded, crop, prompt: promptOf(entity) };
     const result = await runStep(comfy, step, values, seed, () => buildTPoseWorkflow(uploaded, crop, seed, 'brikstep-tpose', step.model), TPOSE_TIMEOUT_MS);
     const path = await this.saveResult(comfy, result, entityId, `tpose-${Date.now()}-${seed}`);
     await this.change(entityId, e => addChoice(ensureState(e).tPoses, path));

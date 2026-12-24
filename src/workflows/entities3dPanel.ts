@@ -16,7 +16,7 @@ import { depthFirst } from '../model/tree';
 import type { Entities3dFromWebview, Entities3dToWebview, ModelEntityView } from '../shared/messages';
 import { chooseDesignDocument, changeDesign, readDesign, openInGameDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { chosenValue } from '../pipeline/conceptArt';
+import { promptOf } from '../pipeline/conceptArt';
 import { addModel, checkFaces, chooseModel, modelNotReadyReason, modelOptions, previewPath, sourcePicture } from '../pipeline/entities3d';
 import { fullPath } from '../linkedFiles';
 import { runBulk } from '../pipeline/bulk';
@@ -272,7 +272,7 @@ export class Entities3dPanel {
     const image = await comfy.uploadFile(picture, `brikstep-${entityId}-model-source${extension}`);
     const seed = Math.floor(Math.random() * 2147483647);
     // A custom workflow gets the whole picture: it cannot be told when there is no crop.
-    const values = { image, prompt: chosenValue(entity.conceptArt?.prompts) ?? entity.description };
+    const values = { image, prompt: promptOf(entity) ?? entity.description };
     const started = Date.now();
     const { result, files } = await runStepFiles(comfy, step, values, seed,
       () => buildTrellisWorkflow(image, seed, faces, 'brikstep-model', step.model, source.crop), MODEL_TIMEOUT_MS);

@@ -248,6 +248,8 @@ export interface ConceptEntityView {
   visualType?: VisualType;
   /** linked: for a prompt from a Prompt file in the entity's Files list, that file's name. */
   prompts: (Choice & { linked?: string })[];
+  /** The text of the prompt box: what the user typed or edited, or else the chosen prompt. */
+  prompt: string;
   conceptImages: ImageChoice[];
   crop?: CropArea;
   tPoses: ImageChoice[];
@@ -274,7 +276,8 @@ export type ConceptFromWebview =
   | { type: 'unchoose'; entityId: string; step: ConceptStepId; index: number }
   | { type: 'editDescription'; entityId: string; value: string }
   | { type: 'setCrop'; entityId: string; crop: CropArea }
-  | { type: 'editPrompt'; entityId: string; index: number; value: string }
+  /** The text of the prompt box. */
+  | { type: 'editPrompt'; entityId: string; value: string }
   | { type: 'openGameDesign' };
 
 // ----- 3D Entities tab -----

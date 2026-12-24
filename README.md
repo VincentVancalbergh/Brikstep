@@ -134,7 +134,7 @@ The document always uses the headings below, in this order. Lists are Markdown b
 #### Mechanics                 (list of "name: value")
 #### Files                     (linked files; only when there are some)
 #### Concept art               (only once the concept art pipeline has run)
-##### Prompts                  (checklist; [x] marks the chosen prompt)
+##### Prompts                  (property: Prompt, only for a typed or edited prompt; then a checklist, [x] marks the chosen prompt)
 ##### Concept images           (checklist of images; [x] marks the chosen image)
 ##### Crop                     (property: Area, as "x, y, width, height" in pixels)
 ##### T-poses                  (checklist of images; [x] marks the chosen T-pose)
@@ -302,6 +302,7 @@ Brikstep takes a written description of a character, entity, level or level area
 3. **Concept art selection:** the user picks a concept to continue with. They can iterate (regenerate or refine) until satisfied. When chosing they must crop the concept art to the figure to be used as base for the next step.
 4. **Concept art to T-pose:** for the chosen concept, the background is removed and the figure is turned into a T-pose reference (suggested Qwen-Image-Edit (2509 release, fp8)).
 
+- **Prompt box:** under the prompt options of each entity is a box with the prompt the next steps use. Choosing an option copies its text into the box, where it can be edited; the option itself stays as it was. A prompt can also be typed straight into the box, without generating one first. The text is saved when the user leaves the box. Choosing another option replaces the text; a text that was typed or edited is then kept as an option. Emptying the box leaves the entity without a prompt. Prompts generated later are added as options and do not replace the text in the box.
 - **Looking and choosing:** clicking a picture shows it large, with buttons to go to the previous or next option. *Choose* continues with a picture, and *Unselect* undoes that, so nothing is chosen in that step (a chosen prompt can be unselected too). Unselecting a concept image also removes its crop; unselecting a linked file takes it out of the results, while it stays an option.
 - **Description:** an entity's description can be edited in its row in the Concept art tab, so a missing one can be written without looking the entity up in the Game Design tab.
 - **Linked files:** files linked in an entity's Files list (see Tree editing) are offered as options of the steps they fit, after the generated ones and marked "linked", so work made before Brikstep is used instead of generated again:

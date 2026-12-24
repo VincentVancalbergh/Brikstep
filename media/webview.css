@@ -97,6 +97,8 @@ td.select-cell { width: 28px; }
 td.entity-cell { min-width: 140px; }
 .prompt-option { display: block; width: 100%; margin: 2px 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 2px; cursor: pointer; text-align: left; background: none; color: inherit; }
 .prompt-option.chosen { border-color: var(--vscode-focusBorder); background: var(--vscode-list-inactiveSelectionBackground); }
+/* The prompt that is used, under the options; it can be edited. */
+.prompt-box { display: block; width: 100%; min-width: 16em; margin-top: 6px; box-sizing: border-box; resize: vertical; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
 .thumb { position: relative; width: 96px; height: 128px; border: 2px solid transparent; border-radius: 2px; cursor: pointer; overflow: hidden; background: var(--vscode-editorWidget-background); }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }

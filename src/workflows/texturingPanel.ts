@@ -14,7 +14,7 @@ import { DesignDocument, Entity, isGenerated } from '../model/designDocument';
 import type { TexturingFromWebview, TexturingToWebview, TexturingFile } from '../shared/messages';
 import { chooseDesignDocument, readDesign, rememberDocument } from '../gddFile';
 import { webviewHtml } from './webviewHtml';
-import { chosenValue, linkedFilesOf } from '../pipeline/conceptArt';
+import { chosenValue, linkedFilesOf, promptOf } from '../pipeline/conceptArt';
 import { ComfyClient } from '../ai/comfyui';
 import { IMAGE_EXTENSIONS, MESH_EXTENSIONS } from '../ai/customWorkflow';
 import { unloadOllamaModels } from '../ai/operations';
@@ -281,7 +281,7 @@ export class TexturingPanel {
     }
     const step = await prepareStep(comfy, 'texture_model');
     const entity = this.entity(this.design());
-    const prompt = chosenValue(entity?.conceptArt?.prompts) ?? entity?.description ?? '';
+    const prompt = promptOf(entity) ?? entity?.description ?? '';
 
     this.running = true;
     await this.sendState();

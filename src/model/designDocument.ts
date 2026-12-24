@@ -324,6 +324,8 @@ export interface CropArea {
 
 /** Everything the concept art pipeline has produced for one entity. */
 export interface ConceptArtState {
+  /** The prompt the user typed or edited. When there is one, it is used instead of the chosen option. */
+  prompt?: string;
   prompts: Choice[];
   conceptImages: Choice[];
   crop?: CropArea;

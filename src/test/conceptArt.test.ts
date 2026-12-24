@@ -7,11 +7,12 @@ import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import {
   ensureState, addChoice, choose, chosenValue, chooseConceptImage, setCrop,
-  notReadyReason, buildPromptRequest, cleanPrompt,
+  notReadyReason, buildPromptRequest, cleanPrompt, addPrompt, chooseOption, promptOf, setPrompt, unchooseOption,
 } from '../pipeline/conceptArt';
 import { runBulk } from '../pipeline/bulk';
 import { createEmptyDesign, Entity } from '../model/designDocument';
 import { AiError } from '../errors';
+import { parseGdd, serializeGdd } from '../gdd/markdown';
 
 function knight(): Entity {
   return { id: 'knight', name: 'Knight', description: 'A brave knight in armour.', visualHints: ['silver'], animations: [], soundEffects: [], mechanics: {} };
@@ -55,6 +56,65 @@ describe('concept art choices', () => {
     setCrop(ensureState(e), { x: 0, y: 0, width: 50, height: 50 });
     assert.equal(notReadyReason(e, 'tPoses'), undefined);
     assert.match(notReadyReason({ ...knight(), description: '', visualHints: [] }, 'prompts') ?? '', /description/);
+  });
+});
+
+describe('the prompt box', () => {
+  const options = (e: Entity) => e.conceptArt?.prompts.map(p => `${p.chosen ? 'x' : '-'} ${p.value}`);
+
+  it('takes a typed prompt without generating one', () => {
+    const e = knight();
+    setPrompt(e, '  ');
+    assert.equal(e.conceptArt, undefined);
+    setPrompt(e, ' a knight\n on a hill ');
+    assert.equal(promptOf(e), 'a knight on a hill');
+    assert.equal(notReadyReason(e, 'conceptImages'), undefined);
+    addPrompt(e, 'generated');
+    assert.deepEqual([promptOf(e), options(e)], ['a knight on a hill', ['- generated']]);
+  });
+
+  it('copies the chosen option, and leaves the option alone when the copy is edited', () => {
+    const e = knight();
+    addPrompt(e, 'one');
+    addPrompt(e, 'two');
+    assert.equal(promptOf(e), 'one');
+    setPrompt(e, 'one, edited');
+    assert.deepEqual([promptOf(e), options(e)], ['one, edited', ['x one', '- two']]);
+    setPrompt(e, 'one');
+    assert.equal(e.conceptArt?.prompt, undefined);
+  });
+
+  it('keeps an edited text as an option when another is chosen', () => {
+    const e = knight();
+    addPrompt(e, 'one');
+    addPrompt(e, 'two');
+    setPrompt(e, 'mine');
+    chooseOption(e, 'prompts', 1);
+    assert.deepEqual([promptOf(e), options(e)], ['two', ['- one', 'x two', '- mine']]);
+  });
+
+  it('is empty after unselecting or emptying it, but unselecting keeps an edited text', () => {
+    const e = knight();
+    addPrompt(e, 'one');
+    unchooseOption(e, 'prompts', 0);
+    assert.equal(promptOf(e), undefined);
+    chooseOption(e, 'prompts', 0);
+    setPrompt(e, 'mine');
+    unchooseOption(e, 'prompts', 0);
+    assert.equal(promptOf(e), 'mine');
+    setPrompt(e, '');
+    assert.equal(promptOf(e), undefined);
+  });
+
+  it('is stored in the design document', () => {
+    const design = createEmptyDesign();
+    const e = knight();
+    addPrompt(e, 'one');
+    setPrompt(e, 'one, **edited**');
+    design.entities = [e];
+    const text = serializeGdd(design);
+    assert.match(text, /##### Prompts\n\n- \*\*Prompt:\*\* one, \*\*edited\*\*\n\n- \[x\] one\n/);
+    assert.deepEqual(parseGdd(text).entities[0].conceptArt, e.conceptArt);
   });
 });
 
