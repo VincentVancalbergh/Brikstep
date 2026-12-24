@@ -1,0 +1,18 @@
+# Files that are left out of the installer (the .vsix file). Users only need the compiled
+# extension (out/), the media/ folder, package.json, the README and the licence.
+.claude/**
+.github/**
+.vscode/**
+.gitignore
+.vscodeignore
+ASSUMPTIONS.md
+esbuild.mjs
+tsconfig.json
+package-lock.json
+node_modules/**
+qwen-history/**
+src/**
+out/test/**
+out/harness/**
+**/*.map
+*.vsix

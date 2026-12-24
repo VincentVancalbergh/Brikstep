@@ -4,6 +4,11 @@
   "description": "Game design document editor and AI asset pipelines for game development.",
   "publisher": "local",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/VincentVancalbergh/Brikstep.git"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -131,12 +136,14 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.12",
     "typescript": "^5.4.0"
   },
   "scripts": {
     "build": "tsc -p ./ && tsc -p ./src/webview --noEmit && node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "test": "npm run build && node --test \"out/test/**/*.test.js\""
+    "test": "npm run build && node --test \"out/test/**/*.test.js\"",
+    "package": "npm run build && vsce package"
   }
 }

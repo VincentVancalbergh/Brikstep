@@ -1,0 +1,92 @@
+# Every Sunday, builds the Brikstep installer (a .vsix file) and publishes it as a GitHub release,
+# but only when main has commits that are not in the last release yet.
+#
+# To release without waiting for Sunday: GitHub > Actions > Weekly release > Run workflow.
+# It follows the same rule, so it does nothing when nothing changed.
+#
+# Version numbers: the first release gets the version in package.json, and each one after that
+# raises the last number (0.1.0, 0.1.1, ...). For a bigger step, change the first or second
+# number in package.json, for example to 0.2.0; the next release then starts from there.
+name: Weekly release
+
+on:
+  schedule:
+    - cron: '23 5 * * 0'   # Sundays at 05:23 UTC; GitHub can start it later when it is busy
+  workflow_dispatch:       # adds the "Run workflow" button
+
+permissions:
+  contents: write          # needed to create the release and its tag
+
+concurrency: weekly-release   # never two at the same time
+
+jobs:
+  release:
+    runs-on: windows-latest   # Brikstep is developed on Windows, so its tests run there too
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Other people's actions are pinned to an exact commit, so they cannot change unnoticed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0   # the whole history, to compare with the last release
+          persist-credentials: false
+
+      - name: Look for changes since the last release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // ""')
+          version=$(node -p "require('./package.json').version")
+          if [ -z "$last" ]; then
+            echo "The first release of Brikstep." > "$RUNNER_TEMP/changes.md"
+          else
+            if [ "$(git rev-list --count "$last..HEAD")" -eq 0 ]; then
+              echo "Nothing was committed since $last, so there is no new release." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git log --format='- %s' "$last..HEAD" > "$RUNNER_TEMP/changes.md"
+            # Same first two numbers as the last release: raise the last number by one.
+            old=${last#v}
+            if [ "${old%.*}" = "${version%.*}" ]; then version="${old%.*}.$((${old##*.} + 1))"; fi
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing version $version (last release: ${last:-none})." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        if: steps.check.outputs.changed == 'true'
+        with:
+          node-version: 24
+
+      # A failing test stops the job here, so a broken version is never released.
+      - name: Build and test
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm test
+
+      - name: Make the installer
+        if: steps.check.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: npx vsce package "$VERSION" --no-git-tag-version --no-update-package-json --out "brikstep-$VERSION.vsix"
+
+      - name: Publish the release
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          {
+            echo "**Install:** download \`brikstep-$VERSION.vsix\` below. In VS Code, open the Extensions view, click the \`...\` menu at its top and choose *Install from VSIX...*"
+            echo
+            echo "## Changes"
+            echo
+            cat "$RUNNER_TEMP/changes.md"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "brikstep-$VERSION.vsix" --target "$(git rev-parse HEAD)" --title "Brikstep $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

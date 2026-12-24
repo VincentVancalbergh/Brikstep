@@ -21,6 +21,15 @@ Game projects often start with an idea and a lot of unstructured notes. The firs
 
 The goal is a supporting the person with a great idea in every way to reaching a completed and published game.
 
+## Installation
+
+1. Download the newest `brikstep-<version>.vsix` from the [Releases page](https://github.com/VincentVancalbergh/Brikstep/releases).
+2. In VS Code, open the Extensions view, click the `...` menu at its top and choose *Install from VSIX...*.
+
+VS Code does not update an extension that was installed from a file by itself, so repeat these steps for a newer version.
+
+**How releases are made:** every Sunday, GitHub builds and tests Brikstep and publishes a release with the installer, but only when something was committed to `main` since the last release. The job is `.github/workflows/weekly-release.yml`. *Run workflow* on the repository's Actions page starts it right away, with the same rule. Each release raises the last version number by one; for a bigger step, change the version in `package.json`. `npm run package` builds an installer on your own computer.
+
 ## AI Models
 
 Brikstep supports both local and hosted AI models. The user controls, for each operation, which model performs it and where that model is located.
