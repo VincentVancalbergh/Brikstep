@@ -1,5 +1,6 @@
-# Every Sunday, builds the Brikstep installer (a .vsix file) and publishes it as a GitHub release,
-# but only when main has commits that are not in the last release yet.
+# Every Sunday, builds the Brikstep installer (a .vsix file) and publishes it as a GitHub release
+# and on the Visual Studio Marketplace, but only when main has commits that are not in the last
+# release yet.
 #
 # To release without waiting for Sunday: GitHub > Actions > Weekly release > Run workflow.
 # It follows the same rule, so it does nothing when nothing changed.
@@ -14,8 +15,7 @@ on:
     - cron: '23 5 * * 0'   # Sundays at 05:23 UTC; GitHub can start it later when it is busy
   workflow_dispatch:       # adds the "Run workflow" button
 
-permissions:
-  contents: write          # needed to create the release and its tag
+permissions: {}            # nothing by default; each job below asks for what it needs
 
 concurrency: weekly-release   # never two at the same time
 
@@ -23,6 +23,11 @@ jobs:
   release:
     runs-on: windows-latest   # Brikstep is developed on Windows, so its tests run there too
     timeout-minutes: 20
+    permissions:
+      contents: write         # needed to create the release and its tag
+    outputs:                  # what the marketplace job below needs to know
+      changed: ${{ steps.check.outputs.changed }}
+      version: ${{ steps.check.outputs.version }}
     defaults:
       run:
         shell: bash
@@ -90,3 +95,44 @@ jobs:
             cat "$RUNNER_TEMP/changes.md"
           } > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" "brikstep-$VERSION.vsix" --target "$(git rev-parse HEAD)" --title "Brikstep $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  # Puts the installer of the new release on the Marketplace. There is no password or token to keep:
+  # GitHub proves to the Marketplace that this job is running (--oidc), and the Marketplace accepts
+  # it because of the Trusted Publishing policy of publisher v-kwadraat. That policy names this
+  # repository and this file, so renaming either one means changing the policy too.
+  #
+  # When only this job fails, the GitHub release is already there. Use "Re-run failed jobs" on
+  # GitHub to try again, or upload the .vsix by hand on https://marketplace.visualstudio.com/manage
+  marketplace:
+    needs: release
+    if: needs.release.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read          # to read the code and download the release
+      id-token: write         # lets GitHub prove to the Marketplace which job this is
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 24
+
+      # Installs vsce, the publishing tool, in the version that package-lock.json names.
+      - name: Install the publishing tool
+        run: npm ci --ignore-scripts
+
+      - name: Download the installer from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: gh release download "v$VERSION" --pattern "brikstep-$VERSION.vsix"
+
+      # --skip-duplicate: no error when this version was already uploaded by hand.
+      - name: Publish on the Marketplace
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: npx vsce publish --oidc --skip-duplicate --packagePath "brikstep-$VERSION.vsix"

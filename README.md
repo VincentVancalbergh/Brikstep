@@ -28,7 +28,7 @@ The goal is a supporting the person with a great idea in every way to reaching a
 
 VS Code does not update an extension that was installed from a file by itself, so repeat these steps for a newer version.
 
-**How releases are made:** every Sunday, GitHub builds and tests Brikstep and publishes a release with the installer, but only when something was committed to `main` since the last release. The job is `.github/workflows/weekly-release.yml`. *Run workflow* on the repository's Actions page starts it right away, with the same rule. Each release raises the last version number by one; for a bigger step, change the version in `package.json`. `npm run package` builds an installer on your own computer.
+**How releases are made:** every Sunday, GitHub builds and tests Brikstep and publishes a release with the installer, but only when something was committed to `main` since the last release. The same installer then goes to the Visual Studio Marketplace (publisher `v-kwadraat`), which accepts it because of a Trusted Publishing policy for this repository and job, so no password or token is stored. The job is `.github/workflows/weekly-release.yml`. *Run workflow* on the repository's Actions page starts it right away, with the same rule. Each release raises the last version number by one; for a bigger step, change the version in `package.json`. `npm run package` builds an installer on your own computer.
 
 ## AI Models
 
