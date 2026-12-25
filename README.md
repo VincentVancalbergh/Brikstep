@@ -23,7 +23,7 @@ The goal is a supporting the person with a great idea in every way to reaching a
 
 ## Installation
 
-1. Download the newest `brikstep-<version>.vsix` from the [Releases page](https://github.com/VincentVancalbergh/Brikstep/releases).
+1. Download the newest `brikstep-<version>.vsix` from the [Releases page](https://github.com/V-Kwadraat/Brikstep/releases).
 2. In VS Code, open the Extensions view, click the `...` menu at its top and choose *Install from VSIX...*.
 
 VS Code does not update an extension that was installed from a file by itself, so repeat these steps for a newer version.
